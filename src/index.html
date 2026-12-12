@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ticker</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="home">
+  <header id="head" class="head"></header>
+  <div id="tiles" class="tiles"></div>
+  <section id="favs" class="favs" aria-label="Favorites">
+    <div id="favbar"></div>
+    <div id="cols"></div>
+    <div id="list" class="card list"></div>
+  </section>
+  <section id="results" class="results" aria-label="Search results"></section>
+  <div class="bottom">
+    <label class="search">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
+      <input id="q" type="text" placeholder="Search apps, contacts, web" aria-label="Search apps, contacts and the web" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+      <button id="qclear" class="clear" type="button" aria-label="Clear search" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>
+    </label>
+    <nav id="dock" class="dock" aria-label="Dock"></nav>
+  </div>
+</main>
+
+<section id="drawer" class="overlay" aria-label="All apps" hidden>
+  <div id="dhead" class="dhead"></div>
+  <label class="search">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
+    <input id="dq" type="text" placeholder="Search all apps" aria-label="Search all apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+  </label>
+  <div id="dcols"></div>
+  <div id="dlist" class="card list"></div>
+</section>
+
+<div id="scrim" class="scrim" hidden></div>
+<div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
