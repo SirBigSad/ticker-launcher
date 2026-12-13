@@ -172,7 +172,10 @@ test('A to Z sections', () => {
 test('backup settings are kept and checked', () => {
   const s = C.load(JSON.stringify({ backup: { auto: false, last: 1234 }, haptics: false }));
   assert.deepStrictEqual(s.backup, { auto: false, last: 1234 });
-  assert.strictEqual(s.haptics, false);
+  assert.strictEqual(s.haptics, 'off', 'old on/off setting carries over');
+  assert.strictEqual(C.load(JSON.stringify({ haptics: true })).haptics, 'light');
+  assert.strictEqual(C.load(JSON.stringify({ haptics: 'strong' })).haptics, 'strong');
+  assert.strictEqual(C.load(JSON.stringify({ haptics: 'loud' })).haptics, 'light');
   assert.deepStrictEqual(C.load(JSON.stringify({ backup: 'x' })).backup, { auto: true, last: 0 });
 });
 

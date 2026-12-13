@@ -65,7 +65,7 @@
   let state;
   try { state = C.load(localStorage.getItem(STORE)); } catch (e) { state = C.defaults(); }
   function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage unavailable */ } }
-  function buzz(kind) { if (state.haptics) call('buzz', kind); }
+  function buzz(kind) { if (state.haptics !== 'off') call('buzz', kind, state.haptics); }
 
   // ---- what the phone tells us ------------------------------------------------------
   let apps = [];
@@ -78,6 +78,8 @@
   let notifs = {};
   let media = {};
   let mediaAt = 0;
+  let mediaPending = null;   // what we just asked the player to do, until it catches up
+  let mediaHidden = null;    // { key, paused } after the card is swiped away
 
   function loadApps() {
     const list = ask('apps', []);
@@ -101,8 +103,13 @@
       histAt = Date.now();
     }
   }
+  const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
   function loadMedia() {
-    media = status.notif ? ask('media', {}) || {} : {};
+    const m = status.notif ? ask('media', {}) || {} : {};
+    const p = mediaPending;
+    if (p && Date.now() < p.until && mediaKeyOf(m) === p.key && !!m.playing !== p.playing) return; // the player hasn't caught up yet
+    mediaPending = null;
+    media = m;
     mediaAt = Date.now();
   }
   function loadLive() {
@@ -132,7 +139,8 @@
 
   // Drawer and search rows: time today and the NEW count.
   function cells(a) {
-    const today = status.usage ? '<span class="today">' + C.fmtMins(usage[a.p] || 0) + '</span>' : '<span class="today off">–</span>';
+    const mins = usage[a.p] || 0;
+    const today = status.usage ? '<span class="today' + (mins < 0.5 ? ' off' : '') + '">' + C.fmtMins(mins) + '</span>' : '<span class="today off">–</span>';
     const n = Math.max(0, Number(notifs[a.p]) | 0);
     const pill = status.notif ? '<span class="pill' + (n > 0 ? ' on' : '') + '">' + n + '</span>' : '<span class="pill">–</span>';
     return today + pill;
@@ -324,16 +332,31 @@
   function renderMedia() {
     const m = media;
     const el = $('media');
-    if (ui.editing || !m || !m.title) { el.innerHTML = ''; mediaKey = ''; return; }
-    const key = m.pkg + '|' + m.title;
+    const key = mediaKeyOf(m);
+    if (mediaHidden && (key !== mediaHidden.key || (mediaHidden.paused && m.playing))) mediaHidden = null;
+    if (ui.editing || !key || mediaHidden) { el.innerHTML = ''; mediaKey = ''; return; }
+    const card = el.querySelector('.mcard');
+    if (card && key === mediaKey && card.dataset.art === String(m.art || '')) {
+      // Same track: only change what changed, so nothing flickers.
+      const btn = card.querySelector('.mbtn.play');
+      const c = m.playing ? 'pause' : 'play';
+      if (btn.dataset.c !== c) {
+        btn.dataset.c = c;
+        btn.setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
+        btn.innerHTML = fill(m.playing ? I.pause : I.play);
+      }
+      card.classList.toggle('playing', !!m.playing);
+      tickMedia();
+      return;
+    }
     const fresh = key !== mediaKey;
     mediaKey = key;
     const appName = (byPkg[m.pkg] || {}).l || 'Music';
-    el.innerHTML = '<div class="mcard' + (fresh ? ' drop' : '') + '">' +
+    el.innerHTML = '<div class="mcard' + (fresh ? ' drop' : '') + (m.playing ? ' playing' : '') + '" data-art="' + esc(m.art || '') + '">' +
       '<div class="mrow">' +
         '<button type="button" class="mopen" data-act="mopen" aria-label="' + esc('Open ' + appName) + '">' +
           '<span class="mart" aria-hidden="true">' + svg(I.music, 24) + (m.art ? '<img src="/art.png?v=' + esc(m.art) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
-          '<span class="mtx"><span class="mlb">NOW PLAYING · ' + esc(appName.toUpperCase()) + '</span>' +
+          '<span class="mtx"><span class="mlb"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(appName.toUpperCase()) + '</span>' +
             '<span class="mtt">' + esc(m.title) + '</span>' + (m.artist ? '<span class="mar">' + esc(m.artist) + '</span>' : '') + '</span>' +
         '</button>' +
         '<button type="button" class="mbtn" data-act="mcmd" data-c="prev" aria-label="Previous">' + fill(I.prev) + '</button>' +
@@ -343,6 +366,29 @@
       (m.dur > 0 ? '<div class="mprog"><span id="mpos">0:00</span><span class="mtrack"><span id="mbar"></span></span><span>' + fmtTime(m.dur) + '</span></div>' : '') +
     '</div>';
     tickMedia();
+  }
+
+  // Swiped away: hidden until the next track, or until it plays again if it was paused.
+  function hideMedia(el, dir) {
+    el.style.transition = 'transform .2s ease-in, opacity .2s ease-in';
+    el.style.transform = 'translateX(' + (dir * 115) + '%)';
+    el.style.opacity = '0';
+    const box = $('media');
+    const wasPaused = !media.playing;
+    setTimeout(() => {
+      box.style.height = box.offsetHeight + 'px';
+      box.style.overflow = 'hidden';
+      requestAnimationFrame(() => {
+        box.style.transition = 'height .22s ease';
+        box.style.height = '0px';
+      });
+      setTimeout(() => {
+        box.removeAttribute('style');
+        mediaHidden = { key: mediaKey, paused: wasPaused };
+        renderMedia();
+        toast(wasPaused ? 'Hidden until music plays again' : 'Hidden until the next track');
+      }, 240);
+    }, 200);
   }
 
   function renderDock() {
@@ -408,7 +454,11 @@
     list.forEach((a) => {
       if (!ui.dq) {
         const s = C.sectionOf(a.l);
-        if (s !== sec) { sec = s; h += '<div class="sec" data-sec="' + s + '">' + s + '</div>'; }
+        if (s !== sec) {
+          if (sec !== null) h += '</div>';
+          sec = s;
+          h += '<div class="secw" data-sec="' + s + '"><div class="sec">' + s + '</div>';
+        }
       }
       const k = C.key(a);
       if (m === 'fav') {
@@ -419,6 +469,7 @@
         h += rowHtml(a, a.l, '', 'data-act="' + act + '" data-k="' + esc(k) + '"' + (m === 'browse' ? ' data-lp="app"' : ''));
       }
     });
+    if (sec !== null) h += '</div>';
     dl.innerHTML = h;
     dl.scrollTop = keep;
     renderAz();
@@ -458,7 +509,11 @@
         '<div class="srow static"><span>Accent color</span><span class="swatches">' +
           C.ACCENTS.map((c) => '<button type="button" class="sw" data-act="s-accent" data-c="' + c + '" style="background:' + c + '" aria-label="' + C.ACCENT_NAME[c] + '" aria-pressed="' + (state.accent === c) + '"></button>').join('') +
         '</span></div>' +
-        sw('s-haptics', 'Vibration', state.haptics, 'Light taps as you scroll, swipe and press') +
+        '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you scroll letters, swipe and press</span></span>' +
+          '<span class="seg" role="group" aria-label="Vibration">' +
+          [['off', 'Off'], ['light', 'Light'], ['strong', 'Strong']].map((o) =>
+            '<button type="button" data-act="s-haptics" data-v="' + o[0] + '" aria-pressed="' + (state.haptics === o[0]) + '">' + o[1] + '</button>').join('') +
+          '</span></div>' +
         perm('s-usage', 'App usage and trends', status.usage) +
         perm('s-notif', 'Notifications in the list', status.notif) +
         perm('s-contacts', 'Contacts in search', status.contacts) +
@@ -678,8 +733,9 @@
           media.pos = mediaPos();
           media.now = 0; media.at = 0; mediaAt = Date.now();
           media.playing = c === 'play';
+          mediaPending = { key: mediaKeyOf(media), playing: media.playing, until: Date.now() + 3000 };
           renderMedia();
-        }
+        } else mediaPending = null;
         break;
       }
 
@@ -731,7 +787,7 @@
       case 's-uninstall': call('uninstall', ui.sheet.app.p); closeSheet(); break;
       case 's-edit': setEditing(true); break;
       case 's-accent': state.accent = el.dataset.c; save(); buzz('tick'); renderAll(); break;
-      case 's-haptics': state.haptics = !state.haptics; save(); buzz('click'); renderSheet(); break;
+      case 's-haptics': state.haptics = el.dataset.v; save(); buzz('click'); renderSheet(); break;
       case 's-usage': call('open', 'usage'); break;
       case 's-notif': call('open', 'notif'); break;
       case 's-contacts': if (status.contacts) toast('Contacts are already on'); else call('askContacts'); break;
@@ -763,7 +819,8 @@
     swallow = false;
     cancelLp();
     const fg = e.target.closest('.ntfg[data-swipe]');
-    sw = fg ? { el: fg, x0: e.clientX, y0: e.clientY, dx: 0, on: false, past: false } : null;
+    const mc = fg ? null : e.target.closest('.mcard');
+    sw = fg || mc ? { type: fg ? 'note' : 'media', el: fg || mc, x0: e.clientX, y0: e.clientY, dx: 0, on: false, past: false } : null;
     const el = e.target.closest('[data-lp]');
     if (!el || ui.editing) return;
     lpEl = el; lpX = e.clientX; lpY = e.clientY;
@@ -781,26 +838,33 @@
     if (!sw) return;
     const dx = e.clientX - sw.x0;
     const dy = e.clientY - sw.y0;
-    if (!sw.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) sw.on = true;
+    if (!sw.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { sw.on = true; cancelLp(); }
     if (!sw.on) return;
-    sw.dx = Math.min(0, dx);
+    sw.dx = sw.type === 'note' ? Math.min(0, dx) : dx;
     sw.el.style.transition = 'none';
     sw.el.style.transform = 'translateX(' + sw.dx + 'px)';
-    const past = sw.dx < -90;
+    if (sw.type === 'media') sw.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(sw.dx) / 320));
+    const past = sw.type === 'note' ? sw.dx < -90 : Math.abs(sw.dx) > 100;
     if (past !== sw.past) { sw.past = past; if (past) buzz('tick'); }
   });
   document.addEventListener('pointerup', () => {
     if (lpTimer) cancelLp();
     if (sw && sw.on) {
       swallow = true;
-      if (sw.dx < -90) dismissNote(sw.el);
-      else { sw.el.style.transition = 'transform .22s cubic-bezier(.2,.9,.3,1.2)'; sw.el.style.transform = ''; }
+      if (sw.past) {
+        if (sw.type === 'note') dismissNote(sw.el);
+        else hideMedia(sw.el, sw.dx < 0 ? -1 : 1);
+      } else {
+        sw.el.style.transition = 'transform .24s cubic-bezier(.2,.9,.3,1.2), opacity .2s ease';
+        sw.el.style.transform = '';
+        sw.el.style.opacity = '';
+      }
     }
     sw = null;
   });
   document.addEventListener('pointercancel', () => {
     cancelLp();
-    if (sw && sw.on) { sw.el.style.transition = 'transform .2s'; sw.el.style.transform = ''; }
+    if (sw && sw.on) { sw.el.style.transition = 'transform .2s, opacity .2s'; sw.el.style.transform = ''; sw.el.style.opacity = ''; }
     sw = null;
   });
   document.addEventListener('scroll', cancelLp, true);
@@ -879,8 +943,8 @@
   function azJump(i) {
     const dl = $('dlist');
     let target = null;
-    for (let j = i; j < C.LETTERS.length && !target; j++) target = dl.querySelector('[data-sec="' + C.LETTERS[j] + '"]');
-    for (let j = i - 1; j >= 0 && !target; j--) target = dl.querySelector('[data-sec="' + C.LETTERS[j] + '"]');
+    for (let j = i; j < C.LETTERS.length && !target; j++) target = dl.querySelector('.secw[data-sec="' + C.LETTERS[j] + '"]');
+    for (let j = i - 1; j >= 0 && !target; j--) target = dl.querySelector('.secw[data-sec="' + C.LETTERS[j] + '"]');
     if (target) dl.scrollTop = target.offsetTop;
   }
   function azAt(y) {

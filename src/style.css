@@ -270,13 +270,19 @@ svg { flex-shrink: 0; }
 .ebtn.solid { border: 0; background: var(--track); color: var(--text); }
 
 /* Now playing */
-.mcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.mcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; touch-action: pan-y; }
+.eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.eq i { display: block; width: 2px; height: 4px; border-radius: 1px; background: #a78bfa; }
+.mcard.playing .eq i { animation: eq .9s ease-in-out infinite; }
+.mcard.playing .eq i:nth-child(2) { animation-delay: -.3s; }
+.mcard.playing .eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 10px; } }
 .mrow { display: flex; align-items: center; gap: 6px; }
 .mopen { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 0; background: none; border: 0; text-align: left; }
 .mart { width: 48px; height: 48px; flex-shrink: 0; border-radius: 8px; background: rgba(167, 139, 250, 0.16); color: #a78bfa; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
 .mart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .mtx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.mlb { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: #a78bfa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mlb { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: #a78bfa; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: flex-end; }
 .mtt { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mar { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mbtn { width: 40px; height: 44px; flex-shrink: 0; padding: 0; background: none; border: 0; display: flex; align-items: center; justify-content: center; }
@@ -294,6 +300,7 @@ svg { flex-shrink: 0; }
   font-family: var(--cond); font-size: 15px; font-weight: 700; color: var(--muted);
 }
 .sec + .row { border-top: 0; }
+.secw { position: relative; }
 .az { position: relative; z-index: 3; width: 24px; flex-shrink: 0; display: flex; flex-direction: column; justify-content: center; touch-action: none; }
 .azin { position: relative; display: flex; flex-direction: column; }
 .azl {
@@ -318,6 +325,9 @@ svg { flex-shrink: 0; }
 .tog i { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 11px; background: #fff; transition: transform .2s var(--spring); }
 .tog.on { background: var(--up); }
 .tog.on i { transform: translateX(18px); }
+.seg { display: flex; gap: 4px; padding: 3px; border-radius: 22px; background: var(--card); border: 1px solid var(--line); flex-shrink: 0; }
+.seg button { height: 38px; padding: 0 12px; border-radius: 19px; border: 0; background: none; color: var(--soft); font-size: 13px; font-weight: 600; }
+.seg button[aria-pressed="true"] { background: var(--text); color: var(--bg); font-weight: 700; }
 .slabel { margin: 14px 4px 8px; font-size: 11px; font-weight: 600; letter-spacing: 0.8px; color: var(--muted); }
 .bcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 12px; margin-bottom: 6px; }
 .bhead { display: flex; align-items: center; gap: 12px; }

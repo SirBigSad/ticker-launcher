@@ -25,7 +25,7 @@
       accent: ACCENTS[0],
       hint: true,
       seeded: false,
-      haptics: true,
+      haptics: 'light',
       backup: { auto: true, last: 0 }
     };
   }
@@ -65,7 +65,8 @@
     if (ACCENTS.indexOf(d.accent) >= 0) s.accent = d.accent;
     if (d.hint === false) s.hint = false;
     if (d.seeded === true) s.seeded = true;
-    if (d.haptics === false) s.haptics = false;
+    if (d.haptics === false) s.haptics = 'off';
+    else if (['off', 'light', 'strong'].indexOf(d.haptics) >= 0) s.haptics = d.haptics;
     if (d.backup && typeof d.backup === 'object') {
       if (d.backup.auto === false) s.backup.auto = false;
       if (typeof d.backup.last === 'number' && d.backup.last > 0) s.backup.last = d.backup.last;

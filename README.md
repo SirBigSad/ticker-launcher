@@ -35,6 +35,7 @@ Without them, those spots show a dash.
 - **TODAY** shows time on screen since midnight. Under it, ▲ green means more than usual by this time of day
   and ▼ red means less, compared with the last 7 days. The little line shows those days plus today.
 - While music plays, a **Now playing** card shows up with play/pause and skip. Tap it to open the player.
+  **Swipe it left or right** to hide it until the next track (or until music plays again, if it was paused).
 - **All / Work / Projects / Personal** filter your favorites.
 - **Swipe up** (or tap the blue grid button) for all apps. **Swipe down** for notifications.
   In all apps, **slide your thumb down the A–Z letters** on the right to jump; each letter gives a light tap.
@@ -50,7 +51,8 @@ Tap the pencil (or **Edit home screen** in settings). While editing:
 - Tap an app's **tag** to move it between Work, Projects and Personal.
 - Use the **arrows** to reorder, the red **minus** to remove, and **Add an app** to pick from all your apps.
 - Tap a **dock** button to choose a different app for it.
-- Pick an **accent color** in settings, and turn **Vibration** off there if you don't want the light taps.
+- Pick an **accent color** in settings. **Vibration** can be Off, Light (your phone's own touch feedback)
+  or Strong (a firmer buzz, for phones whose touch feedback is very faint or turned down).
 
 Tap **Done** when you're finished. Everything is saved on the phone.
 

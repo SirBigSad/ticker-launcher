@@ -38,6 +38,7 @@ import android.os.Looper;
 import android.os.Process;
 import android.os.StatFs;
 import android.os.SystemClock;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.AlarmClock;
@@ -47,6 +48,7 @@ import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.LruCache;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -85,7 +87,7 @@ public class MainActivity extends Activity {
 
     private volatile MediaController controller;
     private volatile byte[] artPng;
-    private volatile Bitmap artSource;
+    private volatile String artKey = "";
     private volatile int artVersion = 0;
 
     private final LruCache<String, byte[]> icons = new LruCache<String, byte[]>(6 * 1024 * 1024) {
@@ -537,22 +539,60 @@ public class MainActivity extends Activity {
 
     // ---- music ------------------------------------------------------------------------
 
+    /** Playing, or on its way to playing (starting, buffering, skipping). */
+    private static boolean isPlaying(int st) {
+        return st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING || st == PlaybackState.STATE_CONNECTING
+            || st == PlaybackState.STATE_SKIPPING_TO_NEXT || st == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
+            || st == PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM || st == PlaybackState.STATE_FAST_FORWARDING
+            || st == PlaybackState.STATE_REWINDING;
+    }
+
+    /** The player to show: a playing one first, and the same app as last time when there's a tie. */
     private MediaController pickController() {
         if (!hasNotif()) return null;
         try {
             MediaSessionManager m = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             List<MediaController> list = m.getActiveSessions(new ComponentName(this, NotifCounter.class));
+            MediaController last = controller;
+            String lastPkg = last == null ? null : last.getPackageName();
+            MediaController playing = null;
             MediaController paused = null;
             for (MediaController c : list) {
                 PlaybackState s = c.getPlaybackState();
                 if (s == null) continue;
                 int st = s.getState();
-                if (st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING) return c;
-                if (paused == null && st == PlaybackState.STATE_PAUSED) paused = c;
+                boolean same = c.getPackageName().equals(lastPkg);
+                if (isPlaying(st)) {
+                    if (same) return c;
+                    if (playing == null) playing = c;
+                } else if (st == PlaybackState.STATE_PAUSED) {
+                    if (paused == null || same) paused = c;
+                }
             }
-            return paused;
+            return playing != null ? playing : paused;
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    /** "light": the phone's own touch feedback (falls back to a short buzz). "strong": always a firmer buzz. */
+    private void vibrate(String kind, String mode) {
+        boolean strong = "strong".equals(mode);
+        if (!strong && web != null) {
+            int c = "heavy".equals(kind) ? HapticFeedbackConstants.LONG_PRESS
+                : "click".equals(kind) ? HapticFeedbackConstants.VIRTUAL_KEY : HapticFeedbackConstants.KEYBOARD_TAP;
+            if (web.performHapticFeedback(c, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING)) return;
+        }
+        try {
+            Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            long ms = "heavy".equals(kind) ? (strong ? 60 : 35) : "click".equals(kind) ? (strong ? 40 : 22) : (strong ? 26 : 12);
+            int amp = strong && v.hasAmplitudeControl() ? 255 : VibrationEffect.DEFAULT_AMPLITUDE;
+            VibrationEffect e = VibrationEffect.createOneShot(ms, amp);
+            if (!strong && Build.VERSION.SDK_INT >= 33) v.vibrate(e, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH));
+            else v.vibrate(e);
+        } catch (Exception e) {
+            // no vibration
         }
     }
 
@@ -862,7 +902,7 @@ public class MainActivity extends Activity {
                 o.put("pkg", c.getPackageName());
                 o.put("title", title);
                 o.put("artist", firstText(md, MediaMetadata.METADATA_KEY_ARTIST, MediaMetadata.METADATA_KEY_ALBUM_ARTIST, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE));
-                o.put("playing", st.getState() == PlaybackState.STATE_PLAYING || st.getState() == PlaybackState.STATE_BUFFERING);
+                o.put("playing", isPlaying(st.getState()));
                 o.put("pos", st.getPosition());
                 o.put("at", st.getLastPositionUpdateTime());
                 o.put("now", SystemClock.elapsedRealtime());
@@ -872,11 +912,13 @@ public class MainActivity extends Activity {
                 if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
                 if (art == null) art = md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
                 if (art != null) {
-                    if (art != artSource || artPng == null) {
+                    // Players hand over a fresh copy of the same picture often; only redo it when the track changes.
+                    String key = c.getPackageName() + "|" + title + "|" + art.getWidth() + "x" + art.getHeight();
+                    if (!key.equals(artKey) || artPng == null) {
                         Bitmap small = Bitmap.createScaledBitmap(art, 160, 160, true);
                         artPng = toPng(small);
                         if (small != art) small.recycle();
-                        artSource = art;
+                        artKey = key;
                         artVersion += 1;
                     }
                     o.put("art", artVersion);
@@ -995,20 +1037,8 @@ public class MainActivity extends Activity {
 
         /** A short vibration: "tick" for scrolling and toggles, "click" for actions, "heavy" for big moments. */
         @JavascriptInterface
-        public void buzz(String kind) {
-            try {
-                Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-                if (v == null || !v.hasVibrator()) return;
-                if (Build.VERSION.SDK_INT >= 29) {
-                    int effect = "heavy".equals(kind) ? VibrationEffect.EFFECT_HEAVY_CLICK
-                        : "click".equals(kind) ? VibrationEffect.EFFECT_CLICK : VibrationEffect.EFFECT_TICK;
-                    v.vibrate(VibrationEffect.createPredefined(effect));
-                } else {
-                    v.vibrate(VibrationEffect.createOneShot("tick".equals(kind) ? 8 : 18, VibrationEffect.DEFAULT_AMPLITUDE));
-                }
-            } catch (Exception e) {
-                // no vibration
-            }
+        public void buzz(String kind, String mode) {
+            runOnUiThread(() -> vibrate(kind, mode));
         }
 
         /** Saves a backup file and returns where it went, or "" if it couldn't. */
