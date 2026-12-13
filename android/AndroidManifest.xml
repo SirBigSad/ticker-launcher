@@ -24,6 +24,10 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- STEPS box: only after you allow it -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <!-- Lock screen: put it up when the screen turns off (only after you allow "Display over other apps") -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <!-- Lock screen: ask not to be put to sleep by the battery saver (Android asks you first) -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
 
     <application
         android:label="Ticker"
@@ -51,6 +55,18 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".LockActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity="com.sirbigsad.tickerlauncher.lock"
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            tools:targetApi="27"/>
 
         <service
             android:name=".NotifCounter"

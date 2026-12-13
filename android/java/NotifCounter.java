@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Keeps track of the notifications waiting for each app, for the NEW column and the list under each app.
@@ -19,12 +20,14 @@ public class NotifCounter extends NotificationListenerService {
     static volatile Map<String, Integer> counts = Collections.emptyMap();
     static volatile Map<String, List<StatusBarNotification>> byPkg = Collections.emptyMap();
     static volatile boolean connected = false;
-    static volatile Runnable onChange;
+    /** Screens that want to hear when notifications change (the home screen and the lock screen). */
+    static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     @Override
     public void onListenerConnected() {
         instance = this;
         connected = true;
+        LockScreen.arm(this);
         recount();
     }
 
@@ -73,8 +76,7 @@ public class NotifCounter extends NotificationListenerService {
     }
 
     private static void changed() {
-        Runnable r = onChange;
-        if (r != null) r.run();
+        for (Runnable r : listeners) r.run();
     }
 
     static List<StatusBarNotification> list(String pkg) {

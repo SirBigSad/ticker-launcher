@@ -33,6 +33,7 @@
       group: 'pinned',
       theme: { auto: true, pattern: true, month: 0 },
       icons: 'pro',
+      lock: { on: false, clock: 'big', notif: 'all', replies: true, music: true },
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -128,6 +129,16 @@
       if (mo >= 1 && mo <= 12) s.theme.month = mo;
     }
     if (d.icons === 'original') s.icons = 'original';
+    if (d.lock && typeof d.lock === 'object') {
+      const l = d.lock;
+      s.lock = {
+        on: l.on === true,
+        clock: l.clock === 'stacked' ? 'stacked' : 'big',
+        notif: ['all', 'names', 'off'].indexOf(l.notif) >= 0 ? l.notif : 'all',
+        replies: l.replies !== false,
+        music: l.music !== false
+      };
+    }
     if (d.tips === false) s.tips = false;
     if (Array.isArray(d.replies)) {
       const r = d.replies.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim().slice(0, 40)).slice(0, 5);

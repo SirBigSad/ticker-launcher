@@ -393,4 +393,13 @@ test('the icon setting and color blending', () => {
   assert.strictEqual(C.rgba('#FF5A5F', 0.5), 'rgba(255,90,95,0.5)');
 });
 
+test('lock screen settings keep only valid values', () => {
+  const d = C.defaults().lock;
+  assert.deepStrictEqual(d, { on: false, clock: 'big', notif: 'all', replies: true, music: true });
+  const l = C.load(JSON.stringify({ lock: { on: true, clock: 'stacked', notif: 'names', replies: false, music: false } })).lock;
+  assert.deepStrictEqual(l, { on: true, clock: 'stacked', notif: 'names', replies: false, music: false });
+  const w = C.load(JSON.stringify({ lock: { on: 'yes', clock: 'huge', notif: 'all-of-it' } })).lock;
+  assert.deepStrictEqual(w, { on: false, clock: 'big', notif: 'all', replies: true, music: true });
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

@@ -77,19 +77,39 @@ made for what it does (no brand logos). Apps not on the list show their own one-
 (Android 13 and up), otherwise a drawing guessed from their name or kind, otherwise their first letter.
 To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
 
+## Lock screen
+
+Gear › **Lock screen**. Ticker's lock screen shows over Samsung's lock: the clock in the month's colors, your
+notifications grouped by app (tap one to read it and quick-reply without unlocking), the music card, and Camera,
+Flashlight and Timer around a big unlock button in the thumb corner. Swipe up anywhere or tap the button to unlock:
+that hands off to Android's own fingerprint, face or PIN, so the phone is exactly as secure as before.
+
+Turn it on, then do the one-time setup on the same page:
+
+| Step | Why |
+|---|---|
+| **Show over the lock screen** (Display over other apps) | lets Ticker put its lock screen up when the screen turns off |
+| **Keep Ticker awake** (battery) | stops Samsung's battery saver from closing it |
+
+Options: Big or Stacked clock; notifications show everything, app names only, or nothing; quick replies and the
+music card on or off. **Try it now** shows it right away. It never covers a phone call. Android doesn't let apps
+replace the PIN pad or the Always On Display, so those stay Samsung's.
+
 ## Backups
 
-Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors and icon choice to
+Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors, icon choice and lock screen settings to
 `Downloads/Ticker`. **Daily backup** (on by default) does it once a day and keeps the last 7.
 After reinstalling, tap **Restore** and pick the newest `ticker-backup-….json` file.
 
 ## How it is put together
 
 - `src/` is the screen: `index.html`, `style.css`, `app.js`, `core.js` for the logic that doesn't touch the phone,
-  and `glyphs.js` for the Glow Pro app icons.
+  `glyphs.js` for the Glow Pro app icons, and `lock.html` / `lock.css` / `lock.js` for the lock screen.
 - `android/java/MainActivity.java` is the phone side: listing and opening apps, their icons (and one-color icons) and Android categories,
   app usage, the inbox and replies, music controls, vibration, contacts, settings pages, the clipboard, and backup files.
-- `android/java/LockService.java` locks the screen for double-tap to lock.
+- `android/java/LockService.java` locks the screen for double-tap to lock, and keeps the lock screen ready.
+- `android/java/LockActivity.java` is the lock screen (same phone side as the home screen, shown over Samsung's lock);
+  `LockScreen.java` puts it up when the screen turns off.
 - `android/java/NotifCounter.java` keeps the waiting notifications per app (in memory only).
 - `tests/check.js` checks the logic in `core.js` and the icon list in `glyphs.js`.
 

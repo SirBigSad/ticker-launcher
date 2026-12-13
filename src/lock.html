@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ticker lock screen</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="lock.css">
+</head>
+<body class="lockpage">
+<main id="lock" aria-label="Lock screen">
+  <div id="pattern" class="pattern" aria-hidden="true"></div>
+  <div id="lthumb"></div>
+  <div class="ltop">
+    <span class="lpill"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 10.5h11v9.5h-11z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>Locked</span>
+    <span id="tlabel" class="tlabel"></span>
+  </div>
+  <div id="lclock"></div>
+  <div id="lmid"></div>
+  <div id="lhint" class="lhint"></div>
+</main>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="core.js"></script>
+<script src="glyphs.js"></script>
+<script src="lock.js"></script>
+</body>
+</html>

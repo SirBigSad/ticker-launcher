@@ -560,6 +560,7 @@
     if (call('launchFrom', a.p, a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
   }
   function refresh() {
+    call('setLock', !!state.lock.on);
     loadLive();
     renderAll();
     if (ui.inbox) { loadInbox(); renderInbox(); }
@@ -1140,6 +1141,23 @@
       const picked = state.edge.filter((g) => g !== 'pinned');
       h += '<h3 class="stitle">Groups on the edge</h3><div class="ssub" style="padding:0 2px 10px">Pinned is always first. Pick up to 3 more.</div>' +
         C.CATS.filter((c) => counts[c]).map((c) => srow('s-edgeg', esc(C.CAT_NAME[c]) + ' <span class="ssub">· ' + counts[c] + '</span>', '', picked.indexOf(c) >= 0 ? ok : '', ' data-g="' + c + '"')).join('');
+    } else if (s.type === 'lockscreen') {
+      const L = state.lock;
+      const need = ask('lockSetup', {}) || {};
+      const seg = (act, label, opts, cur) => '<span class="seg" role="group" aria-label="' + label + '">' +
+        opts.map((o) => '<button type="button" data-act="' + act + '" data-v="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>').join('') + '</span>';
+      const setup = (act, text, sub, done) => srow(act, '<span class="stack"><span>' + text + '</span><span class="ssub">' + sub + '</span></span>', '', done ? '<span class="sub ok">Allowed</span>' : '<span class="sub go">Set</span>');
+      h += '<h3 class="stitle">Lock screen</h3>' +
+        sw('s-lkon', 'Ticker lock screen', L.on, 'Shows over Samsung’s lock. Your fingerprint and PIN still unlock.') +
+        '<div class="srow static"><span>Clock</span>' + seg('s-lkclock', 'Clock', [['big', 'Big'], ['stacked', 'Stacked']], L.clock) + '</div>' +
+        '<div class="srow static col"><span class="stack"><span>Notifications</span><span class="ssub">What shows before you unlock</span></span>' +
+          seg('s-lknotif', 'Notifications', [['all', 'Everything'], ['names', 'App names only'], ['off', 'Hide']], L.notif) + '</div>' +
+        sw('s-lkreplies', 'Quick replies while locked', L.replies, 'Answer messages without unlocking') +
+        sw('s-lkmusic', 'Music card', L.music) +
+        '<div class="slabel">ONE-TIME SETUP</div>' +
+        setup('s-lkoverlay', 'Show over the lock screen', 'Turn on “Display over other apps” for Ticker', need.overlay) +
+        setup('s-lkawake', 'Keep Ticker awake', 'So the battery saver doesn’t stop it', need.awake) +
+        srow('s-lktry', '<span class="stack"><span>Try it now</span><span class="ssub">Swipe up to come back</span></span>', '', '<span class="sub">' + svg(I.up, 18, 2.2) + '</span>');
     } else if (s.type === 'colors') {
       const cur = C.themeFor(state);
       h += '<h3 class="stitle">Colors</h3>' +
@@ -1162,6 +1180,7 @@
           [['pro', 'Glow Pro'], ['original', 'Original']].map((o) =>
             '<button type="button" data-act="s-icons" data-v="' + o[0] + '" aria-pressed="' + (state.icons === o[0]) + '">' + o[1] + '</button>').join('') +
           '</span></div>' +
+        srow('s-lockscreen', '<span class="stack"><span>Lock screen</span><span class="ssub">' + (state.lock.on ? 'On · shows over Samsung’s lock' : 'Off') + '</span></span>', '', '<span class="sub">' + svg('M6.5 10.5h11v9.5h-11z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', 18) + '</span>') +
         srow('s-edit', 'Edit the wheel', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
         sw('s-tips', 'Gesture tips on the home screen', state.tips) +
         '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you spin, hold and slide</span></span>' +
@@ -1177,7 +1196,7 @@
         srow('s-android', 'Android settings') +
         '<div class="slabel">BACKUP</div>' +
         '<div class="bcard"><div class="bhead"><span class="bico' + (state.backup.last ? ' ok' : '') + '" aria-hidden="true">' + svg(state.backup.last ? I.check : I.cloud, 20, 2.2) + '</span>' +
-          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups and colors</span></span></div>' +
+          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups, colors, icons and lock screen</span></span></div>' +
           '<div class="bbtns"><button type="button" class="bb solid" data-act="s-backup">Back up now</button><button type="button" class="bb" data-act="s-restore">Restore</button></div></div>' +
         sw('s-auto', 'Daily backup', state.backup.auto, 'Saves once a day and keeps the last 7') +
         '<div class="srow static"><span>Saved to</span><span class="sub">' + ((status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder') + '</span></div>' +
@@ -1194,7 +1213,7 @@
       at: Date.now(),
       state: {
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
-        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons
+        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock
       }
     });
   }
@@ -1367,6 +1386,15 @@
         break;
       }
       case 's-colors': openSheet({ type: 'colors' }); break;
+      case 's-lockscreen': openSheet({ type: 'lockscreen' }); break;
+      case 's-lkon': state.lock.on = !state.lock.on; save(); call('setLock', state.lock.on); buzz('tick'); renderSheet(); break;
+      case 's-lkclock': state.lock.clock = el.dataset.v === 'stacked' ? 'stacked' : 'big'; save(); buzz('click'); renderSheet(); break;
+      case 's-lknotif': state.lock.notif = ['all', 'names', 'off'].indexOf(el.dataset.v) >= 0 ? el.dataset.v : 'all'; save(); buzz('click'); renderSheet(); break;
+      case 's-lkreplies': state.lock.replies = !state.lock.replies; save(); buzz('tick'); renderSheet(); break;
+      case 's-lkmusic': state.lock.music = !state.lock.music; save(); buzz('tick'); renderSheet(); break;
+      case 's-lkoverlay': call('openSetting', 'overlay'); break;
+      case 's-lkawake': call('openSetting', 'keepawake'); break;
+      case 's-lktry': save(); call('showLock'); break;
       case 's-tauto': {
         const cur = C.themeFor(state);
         state.theme.auto = !state.theme.auto;

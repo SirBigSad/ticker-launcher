@@ -26,7 +26,7 @@ jobs:
       - name: Check the home screen logic
         run: node tests/check.js
       - name: Check the screen's scripts
-        run: node --check src/core.js && node --check src/glyphs.js && node --check src/app.js
+        run: node --check src/core.js && node --check src/glyphs.js && node --check src/app.js && node --check src/lock.js
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
@@ -36,7 +36,7 @@ jobs:
           P=android/app/src/main
           J=$P/java/com/sirbigsad/tickerlauncher
           mkdir -p $J $P/assets/fonts $P/res
-          cp src/index.html src/style.css src/core.js src/glyphs.js src/app.js $P/assets/
+          cp src/index.html src/style.css src/core.js src/glyphs.js src/app.js src/lock.html src/lock.css src/lock.js $P/assets/
           sed -i "s/__BUILD__/${GITHUB_RUN_NUMBER}/" $P/assets/app.js
           cp android/java/*.java $J/
           cp android/AndroidManifest.xml $P/

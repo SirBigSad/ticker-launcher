@@ -5,7 +5,8 @@ import android.os.Build;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * Only used to lock the screen when you double-tap an empty spot on Ticker.
+ * Only used to lock the screen when you double-tap an empty spot on Ticker,
+ * and to keep the Ticker lock screen ready to show when the screen turns off.
  * It does not read the screen or anything you type (see res/xml/lock_service.xml).
  */
 public class LockService extends AccessibilityService {
@@ -15,6 +16,7 @@ public class LockService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        LockScreen.arm(this);
     }
 
     @Override

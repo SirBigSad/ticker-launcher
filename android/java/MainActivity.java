@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.AlarmManager;
 import android.app.AppOpsManager;
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
@@ -47,6 +48,8 @@ import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraManager;
 import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -54,6 +57,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.Process;
 import android.os.StatFs;
 import android.os.SystemClock;
@@ -137,6 +141,8 @@ public class MainActivity extends Activity {
         }
     };
 
+    private final Runnable notifWatch = () -> runOnUiThread(() -> send("notifs"));
+
     private final BroadcastReceiver packages = new BroadcastReceiver() {
         @Override
         public void onReceive(Context c, Intent i) {
@@ -179,7 +185,7 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Native");
         setContentView(web);
-        web.loadUrl("https://" + HOST + "/index.html");
+        web.loadUrl("https://" + HOST + "/" + page());
 
         IntentFilter f = new IntentFilter();
         f.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -190,7 +196,17 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(packages, f, Context.RECEIVER_EXPORTED);
         else registerReceiver(packages, f);
 
-        NotifCounter.onChange = () -> runOnUiThread(() -> send("notifs"));
+        NotifCounter.listeners.add(notifWatch);
+        LockScreen.arm(this);
+    }
+
+    /** The page this screen shows. The lock screen shows lock.html. */
+    protected String page() {
+        return "index.html";
+    }
+
+    protected boolean isLock() {
+        return false;
     }
 
     @Override
@@ -216,7 +232,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        send("home");
+        send(isLock() ? "show" : "home");
     }
 
     @Override
@@ -244,7 +260,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        NotifCounter.onChange = null;
+        NotifCounter.listeners.remove(notifWatch);
         try {
             unregisterReceiver(packages);
         } catch (Exception e) {
@@ -254,8 +270,105 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void send(String name) {
+    protected void send(String name) {
         if (web != null) web.evaluateJavascript("window.T&&T.event('" + name + "')", null);
+    }
+
+    // ---- the lock screen ------------------------------------------------------------
+
+    /** Asks Android to unlock (fingerprint, face or PIN), then does what was asked: open the camera, timers or a notification. */
+    protected void requestUnlock(final String then) {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isKeyguardLocked()) {
+            afterUnlock(then);
+            return;
+        }
+        km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+            @Override
+            public void onDismissSucceeded() {
+                afterUnlock(then);
+            }
+
+            @Override
+            public void onDismissCancelled() {
+                send("lockstay");
+            }
+
+            @Override
+            public void onDismissError() {
+                send("lockstay");
+            }
+        });
+    }
+
+    protected void afterUnlock(String then) {
+        try {
+            if ("timer".equals(then)) {
+                startActivity(new Intent(AlarmClock.ACTION_SHOW_TIMERS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else if ("camera".equals(then)) {
+                startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } else if (then != null && then.startsWith("notif:")) {
+                openNotifKey(then.substring(6));
+            }
+        } catch (Exception e) {
+            // nothing to open
+        }
+        if (isLock()) finish();
+    }
+
+    private void openNotifKey(String key) {
+        StatusBarNotification s = NotifCounter.find(key);
+        if (s == null) return;
+        Notification n = s.getNotification();
+        if (sendPending(n.contentIntent)) {
+            if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) NotifCounter.dismiss(key);
+            return;
+        }
+        Intent li = getPackageManager().getLaunchIntentForPackage(s.getPackageName());
+        if (li != null) startActivity(li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    private static volatile boolean torchLit = false;
+    private static boolean torchWatched = false;
+    private static final CameraManager.TorchCallback TORCH = new CameraManager.TorchCallback() {
+        @Override
+        public void onTorchModeChanged(String id, boolean on) {
+            torchLit = on;
+        }
+    };
+
+    private CameraManager cameras() {
+        CameraManager cm = (CameraManager) getApplicationContext().getSystemService(Context.CAMERA_SERVICE);
+        if (cm != null) {
+            synchronized (MainActivity.class) {
+                if (!torchWatched) {
+                    torchWatched = true;
+                    cm.registerTorchCallback(TORCH, new Handler(Looper.getMainLooper()));
+                }
+            }
+        }
+        return cm;
+    }
+
+    private boolean toggleTorch() {
+        try {
+            CameraManager cm = cameras();
+            if (cm == null) return false;
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+                Boolean flash = ch.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(flash) && (facing == null || facing == CameraCharacteristics.LENS_FACING_BACK)) {
+                    boolean on = !torchLit;
+                    cm.setTorchMode(id, on);
+                    torchLit = on;
+                    return on;
+                }
+            }
+        } catch (Exception e) {
+            // no flashlight
+        }
+        return torchLit;
     }
 
     // ---- serving the screen, app icons and album art ----------------------------------
@@ -776,6 +889,15 @@ public class MainActivity extends Activity {
 
     /** Android settings pages search can open. Phones differ, so each has backups to try. */
     private void openSettingPage(String key) {
+        if ("overlay".equals(key) || "keepawake".equals(key)) {
+            String action = "overlay".equals(key) ? Settings.ACTION_MANAGE_OVERLAY_PERMISSION : Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS;
+            try {
+                startActivity(new Intent(action, Uri.parse("package:" + getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            } catch (Exception e) {
+                key = "overlay".equals(key) ? "apps" : "battery";
+            }
+        }
         String[] tries;
         switch (key == null ? "" : key) {
             case "wifi": tries = new String[] { Settings.ACTION_WIFI_SETTINGS }; break;
@@ -1465,6 +1587,62 @@ public class MainActivity extends Activity {
                 }
                 Intent li = getPackageManager().getLaunchIntentForPackage(s.getPackageName());
                 if (li != null) startFrom(li, x, y, w, h);
+            });
+        }
+
+        /** Turns the Ticker lock screen on or off (the phone side needs to know, to put it up when the screen turns off). */
+        @JavascriptInterface
+        public void setLock(boolean on) {
+            getSharedPreferences("ticker", Context.MODE_PRIVATE).edit().putBoolean("lock", on).apply();
+            if (on) LockScreen.arm(MainActivity.this);
+        }
+
+        /** What the lock screen still needs: showing over other apps, and not being put to sleep by the battery saver. */
+        @JavascriptInterface
+        public String lockSetup() {
+            JSONObject o = new JSONObject();
+            try {
+                o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
+                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                o.put("awake", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
+                o.put("on", LockScreen.enabled(MainActivity.this));
+            } catch (Exception e) {
+                // report what we have
+            }
+            return o.toString();
+        }
+
+        /** Shows the lock screen now, to try it. */
+        @JavascriptInterface
+        public void showLock() {
+            runOnUiThread(() -> LockScreen.open(MainActivity.this, true));
+        }
+
+        @JavascriptInterface
+        public void unlock(String then) {
+            runOnUiThread(() -> requestUnlock(then == null ? "" : then));
+        }
+
+        @JavascriptInterface
+        public boolean torch() {
+            return toggleTorch();
+        }
+
+        @JavascriptInterface
+        public boolean torchOn() {
+            cameras();
+            return torchLit;
+        }
+
+        /** The camera that works while the phone is locked; the full camera asks to unlock first. */
+        @JavascriptInterface
+        public void lockCamera() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA_SECURE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception e) {
+                    requestUnlock("camera");
+                }
             });
         }
 
