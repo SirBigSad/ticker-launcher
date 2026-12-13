@@ -39,6 +39,11 @@
     check: 'M5 12l5 5 9-10',
     send: 'M4 12l16-8-6 16-3-7z',
     trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13',
+    copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
+    gear: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2v3 M12 19v3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M2 12h3 M19 12h3 M4.9 19.1L7 17 M17 7l2.1-2.1',
+    equals: 'M5 9h14 M5 15h14',
+    swap: 'M7 7h12l-3-3 M17 17H5l3 3',
+    inbox: 'M3 13l3-8h12l3 8v6H3z M3 13h5l1 3h6l1-3h5',
     music: 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
     cloud: 'M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z',
     prev: 'M18 6v12l-9-6z M6 6h2v12H6z',
@@ -89,7 +94,9 @@
 
   function loadApps() {
     const list = ask('apps', []);
-    apps = Array.isArray(list) ? C.sortApps(list.filter(C.isApp).map((a) => ({ p: a.p, c: a.c, l: String(a.l || a.p) }))) : [];
+    apps = Array.isArray(list) ? C.sortApps(list.filter(C.isApp).map((a) => ({
+      p: a.p, c: a.c, l: String(a.l || a.p), cat: typeof a.cat === 'number' ? a.cat : -1, sys: a.sys === true
+    }))) : [];
     byKey = {};
     byPkg = {};
     apps.forEach((a) => {
@@ -139,7 +146,10 @@
   const label = (x) => (byKey[C.key(x)] || byPkg[x.p] || { l: x.p }).l;
 
   // ---- what is on screen -------------------------------------------------------------
-  const ui = { editing: false, drawer: null, sheet: null, query: '', dq: '', open: null, openList: [], folder: null, lockHinted: false };
+  const ui = { editing: false, drawer: null, sheet: null, query: '', dq: '', open: null, openList: [], folder: null, lockHinted: false, inbox: null };
+  let inboxData = [];
+  let inboxPending = false;
+  const catFor = (a) => C.catOf(byPkg[a.p] || a, state.cats);
   const BOX_INFO = {
     battery: ['Battery', 'Charge level'],
     alarm: ['Next alarm', 'Your next alarm'],
@@ -550,9 +560,28 @@
     if (!q) { $('results').innerHTML = ''; return; }
     let h = '';
     const found = C.search(apps, q, 6);
+    const math = C.calc(q);
+    const conv = math ? null : C.convert(q);
+    if (math || conv) {
+      const top = math ? esc(math.expr) + ' =' : esc(conv.from) + ' =';
+      const big = math ? esc(math.text) : esc(conv.to);
+      h += '<div class="card"><button type="button" class="row answer" data-act="res-copy" data-v="' + esc(math ? math.copy : conv.copy) + '" aria-label="' +
+        esc((math ? math.expr + ' equals ' + math.text : conv.from + ' equals ' + conv.to) + '. Tap to copy') + '">' +
+        '<span class="ic ans" aria-hidden="true">' + svg(math ? I.equals : I.swap, 20, 2) + '</span>' +
+        '<span class="nm"><span class="sub2">' + top + '</span><span class="aval">' + big + '</span>' +
+        (conv && conv.also ? '<span class="sub2">' + esc(conv.also) + '</span>' : '') + '</span>' +
+        '<span class="cpy">' + svg(I.copy, 18, 2) + 'Copy</span></button></div>';
+    }
     if (found.length) {
       h += '<div class="rlabel">APPS</div><div class="card">' +
         found.map((a) => rowHtml(a, a.l, '', 'data-act="res-app" data-k="' + esc(C.key(a)) + '" data-lp="app"')).join('') + '</div>';
+    }
+    const sets = C.settingsSearch(q, math || conv ? 1 : 3);
+    if (sets.length) {
+      h += '<div class="rlabel">SETTINGS</div><div class="card">' + sets.map((st) =>
+        '<button type="button" class="row" data-act="res-set" data-k="' + esc(st.k) + '">' +
+        '<span class="ic" aria-hidden="true">' + svg(I.gear, 20) + '</span>' +
+        '<span class="nm"><span class="name">' + esc(st.n) + '</span><span class="sub2">' + (st.k === 'ticker' ? 'In Ticker' : 'Android settings') + '</span></span></button>').join('') + '</div>';
     }
     if (status.contacts) {
       const people = q.length >= 2 ? ask('contacts', [], q) : [];
@@ -580,8 +609,15 @@
     const title = m === 'fav' ? 'Add to favorites' : m === 'folder' ? 'Add to ' + esc(folder ? folder.name : 'folder') : m === 'dock' ? 'Choose a dock app' : 'All apps';
     $('dhead').innerHTML = '<h2>' + title + (m === 'browse' ? '<span class="count">' + apps.length + '</span>' : '') + '</h2>' +
       '<button type="button" class="iconbtn" data-act="dclose" aria-label="Close">' + svg(I.close, 20, 2) + '</button>';
-    const list = ui.dq ? C.search(apps, ui.dq, 300) : apps;
-    $('dcols').innerHTML = '<div class="cols"><span class="grow">' + (ui.dq ? 'MATCHES' : 'A–Z') + '</span>' +
+    const counts = C.catCounts(apps, state.cats);
+    if (ui.drawer.cat !== 'all' && !counts[ui.drawer.cat]) ui.drawer.cat = 'all';
+    const cat = ui.drawer.cat;
+    const chips = [['all', 'All', apps.length]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
+    $('dchips').hidden = !!ui.dq || chips.length < 3;
+    $('dchips').innerHTML = chips.map((c) => '<button type="button" class="chip" data-act="dcat" data-c="' + c[0] + '" aria-pressed="' + (cat === c[0]) + '">' +
+      c[1] + '<span class="n">' + c[2] + '</span></button>').join('');
+    const list = ui.dq ? C.search(apps, ui.dq, 300) : cat === 'all' ? apps : apps.filter((a) => C.catOf(a, state.cats) === cat);
+    $('dcols').innerHTML = '<div class="cols"><span class="grow">' + (ui.dq ? 'MATCHES' : cat === 'all' ? 'A–Z' : esc(C.CAT_NAME[cat].toUpperCase())) + '</span>' +
       (picking ? '' : '<span class="c-today">TODAY</span><span class="c-new">NEW</span>') + '</div>';
     $('az').hidden = !!ui.dq || !apps.length;
     const dl = $('dlist');
@@ -616,14 +652,90 @@
     if (sec !== null) h += '</div>';
     dl.innerHTML = h;
     dl.scrollTop = keep;
-    renderAz();
+    renderAz(list);
   }
 
-  function renderAz() {
+  function renderAz(list) {
     const has = {};
-    apps.forEach((a) => { has[C.sectionOf(a.l)] = true; });
+    (list || apps).forEach((a) => { has[C.sectionOf(a.l)] = true; });
     $('azin').innerHTML = C.LETTERS.map((L) => '<span class="azl' + (has[L] ? '' : ' none') + '" data-l="' + L + '">' + L + '</span>').join('') +
       '<span id="azb" class="azb" aria-hidden="true" hidden></span>';
+  }
+
+  // ---- inbox: every notification, grouped by app ------------------------------------------
+  function loadInbox() {
+    const d = ask('inbox', []);
+    inboxData = Array.isArray(d) ? d.filter((g) => g && g.p && Array.isArray(g.items) && g.items.length) : [];
+  }
+  function renderInbox() {
+    if (!ui.inbox) return;
+    if (typingReply()) { inboxPending = true; return; }
+    inboxPending = false;
+    const now = Date.now();
+    const total = inboxData.reduce((n, g) => n + g.items.length, 0);
+    const counts = {};
+    inboxData.forEach((g) => { const c = catFor(g); counts[c] = (counts[c] || 0) + g.items.length; });
+    if (ui.inbox.cat !== 'all' && !counts[ui.inbox.cat]) ui.inbox.cat = 'all';
+    const cat = ui.inbox.cat;
+    const confirming = Date.now() - ui.inbox.confirm < 3000;
+    const clearable = inboxData.reduce((n, g) => n + g.items.filter((x) => x.clear).length, 0);
+    $('ihead').innerHTML = '<h2>Inbox' + (total ? '<span class="count">' + total + ' new</span>' : '') + '</h2><span class="hacts">' +
+      (clearable ? '<button type="button" class="ebtn' + (confirming ? ' warn' : '') + '" data-act="iclearall">' + (confirming ? 'Tap again to clear ' + clearable : 'Clear all') + '</button>' : '') +
+      '<button type="button" class="iconbtn" data-act="iclose" aria-label="Close">' + svg(I.close, 20, 2) + '</button></span>';
+    const chips = [['all', 'All', total]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
+    $('ichips').hidden = chips.length < 3;
+    $('ichips').innerHTML = chips.map((c) => '<button type="button" class="chip" data-act="icat" data-c="' + c[0] + '" aria-pressed="' + (cat === c[0]) + '">' +
+      c[1] + '<span class="n">' + c[2] + '</span></button>').join('');
+    const groups = cat === 'all' ? inboxData : inboxData.filter((g) => catFor(g) === cat);
+    const il = $('ilist');
+    const keep = il.scrollTop;
+    if (!groups.length) {
+      il.innerHTML = '<div class="caught"><span class="cico">' + svg(I.check, 30, 2.4) + '</span><b>All caught up</b><span>New notifications will show up here.</span></div>';
+      return;
+    }
+    il.innerHTML = groups.map((g) => {
+      const a = byPkg[g.p] || { p: g.p, c: 'app', l: g.l };
+      const l = byPkg[g.p] ? byPkg[g.p].l : g.l || g.p;
+      const anyClear = g.items.some((x) => x.clear);
+      let h = '<div class="card ig"><div class="igh">' +
+        '<button type="button" class="igapp" data-act="iapp" data-p="' + esc(g.p) + '" aria-label="' + esc('Open ' + l) + '">' + iconHtml(a, l) +
+          '<span class="nm"><span class="name">' + esc(l) + '</span><span class="sub2">' + g.items.length + ' new · ' + C.ago(g.items[0].t, now) + '</span></span></button>' +
+        (anyClear ? '<button type="button" class="ebtn" data-act="iclear" data-p="' + esc(g.p) + '">Clear</button>' : '') +
+        '</div><div class="igb">';
+      g.items.forEach((n) => {
+        h += '<div class="nt"><div class="ntbg" aria-hidden="true">' + svg(I.trash, 16, 2) + 'Clear</div>' +
+          '<button type="button" class="ntfg" data-act="nopen" data-k="' + esc(n.k) + '"' + (n.clear ? ' data-swipe="1"' : '') + '>' +
+            '<span class="ntx"><span class="who">' + esc(n.who) + '</span>' + (n.text ? '<span class="txt">' + esc(n.text) + '</span>' : '') + '</span>' +
+            '<span class="ntt">' + C.ago(n.t, now) + '</span>' +
+          '</button></div>';
+      });
+      const r = g.items.find((n) => n.reply);
+      if (r) {
+        h += '<form class="reply" data-k="' + esc(r.k) + '"><input class="rin" type="text" enterkeyhint="send" autocomplete="off" placeholder="' + esc('Reply to ' + r.who) + '" aria-label="' + esc('Reply to ' + r.who) + '">' +
+          '<button type="submit" class="send" aria-label="Send">' + svg(I.send, 16, 2.2) + '</button></form>';
+      }
+      return h + '</div></div>';
+    }).join('');
+    il.scrollTop = keep;
+  }
+  function openInbox() {
+    if (!status.notif) { openSheet({ type: 'settings' }); return; }
+    ui.inbox = { cat: 'all', confirm: 0 };
+    loadInbox();
+    const d = $('inbox');
+    d.classList.remove('leaving');
+    d.hidden = false;
+    $('ilist').scrollTop = 0;
+    buzz('tick');
+    renderInbox();
+  }
+  function closeInbox() {
+    if (!ui.inbox) return;
+    ui.inbox = null;
+    const d = $('inbox');
+    if (document.activeElement && d.contains(document.activeElement)) document.activeElement.blur();
+    d.classList.add('leaving');
+    setTimeout(() => { if (!ui.inbox) d.hidden = true; d.classList.remove('leaving'); }, 160);
   }
 
   function renderSheet() {
@@ -653,7 +765,16 @@
         h += srow('s-newfolder', 'New folder with this app', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>');
       } else h += srow('s-fav', 'Add to favorites');
       h += s.slot != null ? srow('s-redock', 'Change this dock app') + srow('s-undock', 'Remove from dock') : srow('s-todock', 'Put in the dock');
+      h += srow('s-group', 'Group in All apps', '', '<span class="sub">' + C.CAT_TAG[catFor(a)] + '</span>');
       h += srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'cat') {
+      const a = s.app;
+      const own = state.cats[a.p];
+      const auto = C.autoCat(byPkg[a.p] || a);
+      const ok = '<span class="sub ok">' + svg(I.check, 18, 2.4) + '</span>';
+      h += '<h3 class="stitle">Group for ' + esc(label(a)) + '</h3>' +
+        srow('s-cat', '<span class="stack"><span>Automatic</span><span class="ssub">' + esc(C.CAT_NAME[auto]) + '</span></span>', '', own ? '' : ok, ' data-c=""') +
+        C.CATS.map((c) => srow('s-cat', esc(C.CAT_NAME[c]), '', own === c ? ok : '', ' data-c="' + c + '"')).join('');
     } else if (s.type === 'dock') {
       h += '<h3 class="stitle">Put ' + esc(label(s.app)) + ' in the dock</h3>' +
         state.dock.map((d, i) => srow('s-dockslot', d ? 'Replace ' + esc(label(d)) : 'Empty spot ' + (i + 1), '',
@@ -729,7 +850,7 @@
 
   // ---- opening and closing things ----------------------------------------------------
   function openDrawer(mode, slot, fid) {
-    ui.drawer = { mode: mode, slot: slot, fid: fid };
+    ui.drawer = { mode: mode, slot: slot, fid: fid, cat: 'all' };
     ui.dq = '';
     $('dq').value = '';
     const d = $('drawer');
@@ -780,6 +901,7 @@
   }
   function goHome() {
     closeSheet();
+    closeInbox();
     closeDrawer();
     clearSearch();
     collapse();
@@ -791,6 +913,7 @@
   }
   function goBack() {
     if (ui.sheet) closeSheet();
+    else if (ui.inbox) closeInbox();
     else if (ui.drawer) closeDrawer();
     else if (ui.query) clearSearch();
     else if (ui.open) { collapse(); renderFavs(); }
@@ -849,6 +972,7 @@
     loadLive();
     if (ui.open) ui.openList = ask('notifList', [], ui.open) || [];
     renderAll();
+    if (ui.inbox) { loadInbox(); renderInbox(); }
     autoBackup();
   }
 
@@ -874,6 +998,7 @@
     renderTiles();
     renderFavs();
     if (ui.drawer) renderDrawer();
+    if (ui.inbox) { loadInbox(); renderInbox(); }
   }
   function dismissNote(el) {
     const key = el.dataset.k;
@@ -895,7 +1020,7 @@
       at: Date.now(),
       state: {
         favs: state.favs, dock: state.dock, boxes: state.boxes, filter: state.filter, accent: state.accent,
-        hint: state.hint, haptics: state.haptics, backup: { auto: state.backup.auto }
+        hint: state.hint, haptics: state.haptics, backup: { auto: state.backup.auto }, cats: state.cats
       }
     });
   }
@@ -932,7 +1057,7 @@
         if (kind === 'battery') call('open', 'battery');
         else if (kind === 'alarm') call('open', 'alarms');
         else if (kind === 'storage') call('open', 'storage');
-        else if (kind === 'new') { if (status.notif) call('shade'); else openSheet({ type: 'settings' }); }
+        else if (kind === 'new') openInbox();
         else if (kind === 'screen') { if (status.usage) call('open', 'wellbeing'); else openSheet({ type: 'settings' }); }
         else if (kind === 'event') {
           if (!status.calendar) call('askPerm', 'calendar');
@@ -960,7 +1085,49 @@
       case 'fren': openSheet({ type: 'rename', i: i }); break;
       case 'newfold': { const at = newFolder(state.favs.length); buzz('tick'); renderFavs(); openSheet({ type: 'rename', i: at }); break; }
       case 'nexp': toggleOpen(el.dataset.p); break;
-      case 'nopen': { const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); collapse(); renderFavs(); break; }
+      case 'nopen': { const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); collapse(); renderFavs(); closeInbox(); break; }
+      case 'iclose': closeInbox(); break;
+      case 'icat': ui.inbox.cat = el.dataset.c; buzz('tick'); $('ilist').scrollTop = 0; renderInbox(); break;
+      case 'iapp': { const p2 = el.dataset.p; launch(byPkg[p2] || { p: p2, c: 'app' }, el); closeInbox(); break; }
+      case 'iclear': {
+        const p2 = el.dataset.p;
+        call('dismissAll', p2);
+        buzz('tick');
+        inboxData = inboxData.map((g) => (g.p === p2 ? Object.assign({}, g, { items: g.items.filter((x) => !x.clear) }) : g)).filter((g) => g.items.length);
+        renderInbox();
+        setTimeout(afterNotifChange, 300);
+        break;
+      }
+      case 'iclearall': {
+        if (Date.now() - ui.inbox.confirm < 3000) {
+          ui.inbox.confirm = 0;
+          call('dismissEvery');
+          buzz('click');
+          inboxData = inboxData.map((g) => Object.assign({}, g, { items: g.items.filter((x) => !x.clear) })).filter((g) => g.items.length);
+          renderInbox();
+          setTimeout(afterNotifChange, 300);
+        } else {
+          ui.inbox.confirm = Date.now();
+          buzz('tick');
+          renderInbox();
+          setTimeout(() => { if (ui.inbox && ui.inbox.confirm && Date.now() - ui.inbox.confirm >= 3000) renderInbox(); }, 3050);
+        }
+        break;
+      }
+      case 'res-copy': {
+        const v = el.dataset.v;
+        call('copy', v);
+        buzz('click');
+        if (!(status.sdk >= 33)) toast('Copied ' + v);
+        break;
+      }
+      case 'res-set': {
+        const key = el.dataset.k;
+        clearSearch();
+        if (key === 'ticker') openSheet({ type: 'settings' });
+        else { leftAt = Date.now(); call('openSetting', key); }
+        break;
+      }
       case 'nclear': call('dismissAll', el.dataset.p); collapse(); buzz('tick'); setTimeout(afterNotifChange, 250); renderFavs(); break;
       case 'rm':
         if (C.isFolder(state.favs[i])) ungroup(i);
@@ -997,6 +1164,7 @@
       case 'apps': openDrawer('browse'); break;
 
       case 'dclose': closeDrawer(); break;
+      case 'dcat': ui.drawer.cat = el.dataset.c; buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); break;
       case 'dopen': launch(byKey[k], el); closeDrawer(); break;
       case 'dpick': {
         const a = byKey[k];
@@ -1097,6 +1265,19 @@
       case 's-lock': call('open', 'lock'); break;
       case 's-undock': state.dock[ui.sheet.slot] = null; save(); closeSheet(); renderDock(); break;
       case 's-info': call('info', ui.sheet.app.p); closeSheet(); break;
+      case 's-group': openSheet({ type: 'cat', app: ui.sheet.app }); break;
+      case 's-cat': {
+        const a = ui.sheet.app;
+        const c = el.dataset.c;
+        if (c) state.cats[a.p] = c; else delete state.cats[a.p];
+        save();
+        buzz('click');
+        toast(label(a) + ' is in ' + C.CAT_TAG[catFor(a)]);
+        closeSheet();
+        if (ui.drawer) renderDrawer();
+        if (ui.inbox) renderInbox();
+        break;
+      }
       case 's-uninstall': call('uninstall', ui.sheet.app.p); closeSheet(); break;
       case 's-edit': setEditing(true); break;
       case 's-accent': state.accent = el.dataset.c; save(); buzz('tick'); renderAll(); break;
@@ -1270,7 +1451,7 @@
     } else toast('Couldn’t send from here. Open the app to reply.');
   });
   document.addEventListener('focusout', (e) => {
-    if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => { if (favsPending) renderFavs(); }, 50);
+    if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => { if (favsPending) renderFavs(); if (inboxPending) renderInbox(); }, 50);
   });
   document.addEventListener('focusin', (e) => {
     if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => e.target.scrollIntoView({ block: 'nearest' }), 250);
@@ -1360,7 +1541,11 @@
     const q = ui.query.trim();
     if (!q) return;
     const top = C.search(apps, q, 1)[0];
-    if (top) launch(top); else call('webSearch', q);
+    const math = C.calc(q);
+    const conv = math ? null : C.convert(q);
+    if (top) launch(top, document.querySelector('[data-act="res-app"]'));
+    else if (math || conv) { act('res-copy', { dataset: { v: math ? math.copy : conv.copy } }); return; }
+    else call('webSearch', q);
     clearSearch();
   });
   $('qclear').addEventListener('click', (e) => { e.stopPropagation(); clearSearch(); });

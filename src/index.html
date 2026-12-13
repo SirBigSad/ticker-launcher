@@ -33,11 +33,18 @@
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
     <input id="dq" type="text" placeholder="Search all apps" aria-label="Search all apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
   </label>
+  <div id="dchips" class="dchips" role="toolbar" aria-label="App groups"></div>
   <div id="dcols"></div>
   <div class="dbody">
     <div id="dlist" class="card list"></div>
     <nav id="az" class="az" aria-label="Jump to a letter"><div id="azin" class="azin"></div></nav>
   </div>
+</section>
+
+<section id="inbox" class="overlay inbox" aria-label="Inbox" hidden>
+  <div id="ihead" class="dhead"></div>
+  <div id="ichips" class="dchips" role="toolbar" aria-label="Notification groups"></div>
+  <div id="ilist" class="ilist"></div>
 </section>
 
 <div id="scrim" class="scrim" hidden></div>

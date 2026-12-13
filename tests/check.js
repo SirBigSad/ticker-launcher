@@ -230,4 +230,70 @@ test('calendar, weather, data and step boxes read well', () => {
   assert.strictEqual(C.fmtCount(1234567), '1,234,567');
 });
 
+test('apps are sorted into groups, and your own pick wins', () => {
+  assert.strictEqual(C.catOf({ p: 'com.spotify.music', l: 'Spotify' }), 'media');
+  assert.strictEqual(C.catOf({ p: 'x.y', l: 'Whatever', cat: 6 }), 'travel');
+  assert.strictEqual(C.catOf({ p: 'x.y', l: 'Whatever', cat: 0 }), 'games');
+  assert.strictEqual(C.catOf({ p: 'com.samsung.android.messaging', l: 'Messages' }), 'social');
+  assert.strictEqual(C.catOf({ p: 'com.android.vending', l: 'Play Store' }), 'tools');
+  assert.strictEqual(C.catOf({ p: 'com.google.android.apps.maps', l: 'Google Maps' }), 'travel');
+  assert.strictEqual(C.catOf({ p: 'com.sirbigsad.crmoffline', l: 'CRM Offline' }), 'mine');
+  assert.strictEqual(C.catOf({ p: 'com.foo', l: 'Foo', sys: true }), 'tools');
+  assert.strictEqual(C.catOf({ p: 'com.foo', l: 'Foo' }), 'other');
+  assert.strictEqual(C.catOf({ p: 'com.spotify.music', l: 'Spotify' }, { 'com.spotify.music': 'work' }), 'work');
+  assert.strictEqual(C.catOf({ p: 'com.spotify.music', l: 'Spotify' }, { 'com.spotify.music': 'junk' }), 'media');
+  const s = C.load(JSON.stringify({ cats: { 'a.b': 'games', 'c.d': 'nope', 'e.f': 'mine' } }));
+  assert.deepStrictEqual(s.cats, { 'a.b': 'games', 'e.f': 'mine' });
+  assert.deepStrictEqual(C.load(JSON.stringify({ cats: ['x'] })).cats, {});
+  const st = C.load(JSON.stringify({ cats: { 'com.android.chrome': 'work', 'gone.app': 'media' } }));
+  C.prune(st, apps);
+  assert.deepStrictEqual(st.cats, { 'com.android.chrome': 'work' });
+});
+
+test('search does math', () => {
+  const v = (q) => { const r = C.calc(q); return r ? r.value : null; };
+  assert.strictEqual(v('2+2'), 4);
+  assert.strictEqual(v('12 x 3.5'), 42);
+  assert.strictEqual(v('50 + 10%'), 55);
+  assert.strictEqual(v('80 - 25%'), 60);
+  assert.strictEqual(v('15% of 80'), 12);
+  assert.strictEqual(v('2^10'), 1024);
+  assert.strictEqual(v('sqrt(16)+1'), 5);
+  assert.strictEqual(v('2(3+4)'), 14);
+  assert.strictEqual(v('1,250 * 4'), 5000);
+  assert.strictEqual(v('-3 * -2'), 6);
+  assert.strictEqual(v('2 + 3 * 4'), 14);
+  assert.strictEqual(v('2 - 3 - 4'), -5);
+  assert.strictEqual(v('2 ^ 3 ^ 2'), 512);
+  assert.strictEqual(C.calc('2^10').text, '1,024');
+  ['2024', '-5', '5/0', '10%', 'spotify', '555-1234', '(2+3', '2+', 'alert(1)'].forEach((q) => assert.strictEqual(C.calc(q), null, q));
+});
+
+test('search converts units', () => {
+  const to = (q) => { const r = C.convert(q); return r ? r.to : null; };
+  assert.strictEqual(to('5 mi to km'), '8.047 km');
+  assert.strictEqual(to('70f'), '21.1°C');
+  assert.strictEqual(to('30 c to f'), '86°F');
+  assert.strictEqual(to('2 cups in ml'), '473.2 mL');
+  assert.strictEqual(to("5'10"), '177.8 cm');
+  assert.strictEqual(to('100 km'), '62.14 mi');
+  assert.strictEqual(to('10 kg'), '22.05 lb');
+  assert.strictEqual(to('90 min'), '1.5 hr');
+  assert.strictEqual(to('5 fl oz to ml'), '147.9 mL');
+  assert.strictEqual(to('1 day'), '24 hr');
+  assert.strictEqual(C.convert('1 ton in tonnes').from, '1 ton');
+  ['5 m to kg', '8 s', 'spotify', '5', 'mi to km'].forEach((q) => assert.strictEqual(C.convert(q), null, q));
+});
+
+test('search finds settings pages', () => {
+  const k = (q) => C.settingsSearch(q).map((s) => s.k);
+  assert.deepStrictEqual(k('wifi').slice(0, 1), ['wifi']);
+  assert.deepStrictEqual(k('turn on bluetooth').slice(0, 1), ['bluetooth']);
+  assert.deepStrictEqual(k('bright').slice(0, 1), ['display']);
+  assert.deepStrictEqual(k('lock').slice(0, 1), ['security']);
+  assert.deepStrictEqual(k('backup').slice(0, 1), ['ticker']);
+  assert.deepStrictEqual(k('w'), []);
+  assert.deepStrictEqual(k('spotify'), []);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

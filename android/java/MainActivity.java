@@ -14,6 +14,8 @@ import android.app.usage.UsageStatsManager;
 import android.app.usage.NetworkStats;
 import android.app.usage.NetworkStatsManager;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.content.ComponentName;
 import android.content.ContentUris;
@@ -21,6 +23,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
@@ -674,6 +677,86 @@ public class MainActivity extends Activity {
         }
     }
 
+    private long newest(String pkg) {
+        List<StatusBarNotification> l = NotifCounter.list(pkg);
+        return l.isEmpty() ? 0 : l.get(0).getPostTime();
+    }
+
+    private JSONArray noteList(String pkg, int max) {
+        JSONArray out = new JSONArray();
+        String fallback = appLabel(pkg);
+        for (StatusBarNotification s : NotifCounter.list(pkg)) {
+            if (out.length() >= max) break;
+            try {
+                Notification n = s.getNotification();
+                Bundle x = n.extras;
+                CharSequence title = x == null ? null : x.getCharSequence(Notification.EXTRA_TITLE);
+                CharSequence text = x == null ? null : x.getCharSequence(Notification.EXTRA_TEXT);
+                if ((text == null || text.length() == 0) && x != null) text = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
+                JSONObject o = new JSONObject();
+                o.put("k", s.getKey());
+                o.put("who", title == null || title.length() == 0 ? fallback : clip(title, 80));
+                o.put("text", clip(text, 240));
+                o.put("t", s.getPostTime());
+                o.put("reply", replyAction(n) != null);
+                o.put("clear", s.isClearable());
+                out.put(o);
+            } catch (Exception e) {
+                // skip this one
+            }
+        }
+        return out;
+    }
+
+    /** Android settings pages search can open. Phones differ, so each has backups to try. */
+    private void openSettingPage(String key) {
+        String[] tries;
+        switch (key == null ? "" : key) {
+            case "wifi": tries = new String[] { Settings.ACTION_WIFI_SETTINGS }; break;
+            case "bluetooth": tries = new String[] { Settings.ACTION_BLUETOOTH_SETTINGS }; break;
+            case "mobile": tries = new String[] { Settings.ACTION_DATA_ROAMING_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS }; break;
+            case "hotspot": tries = new String[] { "cmp:com.android.settings/com.android.settings.TetherSettings", Settings.ACTION_WIRELESS_SETTINGS }; break;
+            case "airplane": tries = new String[] { Settings.ACTION_AIRPLANE_MODE_SETTINGS }; break;
+            case "datausage": tries = new String[] { "android.settings.DATA_USAGE_SETTINGS", Settings.ACTION_DATA_ROAMING_SETTINGS }; break;
+            case "display": tries = new String[] { Settings.ACTION_DISPLAY_SETTINGS }; break;
+            case "wallpaper": tries = new String[] { Intent.ACTION_SET_WALLPAPER }; break;
+            case "sound": tries = new String[] { Settings.ACTION_SOUND_SETTINGS }; break;
+            case "dnd": tries = new String[] { "android.settings.ZEN_MODE_SETTINGS", Settings.ACTION_ZEN_MODE_PRIORITY_SETTINGS, Settings.ACTION_SOUND_SETTINGS }; break;
+            case "notifications": tries = new String[] { "android.settings.ALL_APPS_NOTIFICATION_SETTINGS", "android.settings.NOTIFICATION_SETTINGS", Settings.ACTION_APPLICATION_SETTINGS }; break;
+            case "apps": tries = new String[] { Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, Settings.ACTION_APPLICATION_SETTINGS }; break;
+            case "defaults": tries = new String[] { Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, Settings.ACTION_HOME_SETTINGS }; break;
+            case "battery": tries = new String[] { Intent.ACTION_POWER_USAGE_SUMMARY, Settings.ACTION_BATTERY_SAVER_SETTINGS }; break;
+            case "storage": tries = new String[] { Settings.ACTION_INTERNAL_STORAGE_SETTINGS }; break;
+            case "location": tries = new String[] { Settings.ACTION_LOCATION_SOURCE_SETTINGS }; break;
+            case "security": tries = new String[] { Settings.ACTION_SECURITY_SETTINGS }; break;
+            case "privacy": tries = new String[] { Settings.ACTION_PRIVACY_SETTINGS, Settings.ACTION_SECURITY_SETTINGS }; break;
+            case "accounts": tries = new String[] { Settings.ACTION_SYNC_SETTINGS }; break;
+            case "accessibility": tries = new String[] { Settings.ACTION_ACCESSIBILITY_SETTINGS }; break;
+            case "wellbeing": openPage("wellbeing"); return;
+            case "keyboard": tries = new String[] { Settings.ACTION_INPUT_METHOD_SETTINGS }; break;
+            case "language": tries = new String[] { Settings.ACTION_LOCALE_SETTINGS }; break;
+            case "date": tries = new String[] { Settings.ACTION_DATE_SETTINGS }; break;
+            case "update": tries = new String[] { "android.settings.SYSTEM_UPDATE_SETTINGS", "cmp:com.wssyncmldm/com.idm.fotaagent.enabler.ui.admin.main.FotaAgentActivity", Settings.ACTION_DEVICE_INFO_SETTINGS }; break;
+            case "about": tries = new String[] { Settings.ACTION_DEVICE_INFO_SETTINGS }; break;
+            case "developer": tries = new String[] { Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, Settings.ACTION_DEVICE_INFO_SETTINGS }; break;
+            case "nfc": tries = new String[] { Settings.ACTION_NFC_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS }; break;
+            case "cast": tries = new String[] { Settings.ACTION_CAST_SETTINGS }; break;
+            case "vpn": tries = new String[] { Settings.ACTION_VPN_SETTINGS }; break;
+            default: tries = new String[0]; break;
+        }
+        for (String t : tries) {
+            Intent i;
+            if (t.startsWith("cmp:")) {
+                String[] parts = t.substring(4).split("/");
+                i = new Intent(Intent.ACTION_MAIN).setComponent(new ComponentName(parts[0], parts[1]));
+            } else {
+                i = new Intent(t);
+            }
+            if (tryStart(i)) return;
+        }
+        start(new Intent(Settings.ACTION_SETTINGS));
+    }
+
     private void openPage(String kind) {
         String me = getPackageName();
         boolean ok = false;
@@ -962,6 +1045,11 @@ public class MainActivity extends Activity {
                     o.put("p", p);
                     o.put("c", r.activityInfo.name);
                     o.put("l", l == null ? p : l.toString().trim());
+                    ApplicationInfo ai = r.activityInfo.applicationInfo;
+                    if (ai != null) {
+                        if (ai.category != ApplicationInfo.CATEGORY_UNDEFINED) o.put("cat", ai.category);
+                        if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) o.put("sys", true);
+                    }
                     out.put(o);
                 } catch (Exception e) {
                     // skip this one
@@ -1241,29 +1329,52 @@ public class MainActivity extends Activity {
         /** The waiting notifications of one app, newest first: who, what, when, and whether you can reply. */
         @JavascriptInterface
         public String notifList(String pkg) {
+            return noteList(pkg, 20).toString();
+        }
+
+        /** Every waiting notification, grouped by app, the app with the newest one first. */
+        @JavascriptInterface
+        public String inbox() {
             JSONArray out = new JSONArray();
-            String fallback = appLabel(pkg);
-            for (StatusBarNotification s : NotifCounter.list(pkg)) {
-                if (out.length() >= 20) break;
+            List<String> pkgs = new ArrayList<>(NotifCounter.byPkg.keySet());
+            pkgs.remove(getPackageName());
+            pkgs.sort((a, b) -> Long.compare(newest(b), newest(a)));
+            for (String pkg : pkgs) {
+                JSONArray items = noteList(pkg, 30);
+                if (items.length() == 0) continue;
                 try {
-                    Notification n = s.getNotification();
-                    Bundle x = n.extras;
-                    CharSequence title = x == null ? null : x.getCharSequence(Notification.EXTRA_TITLE);
-                    CharSequence text = x == null ? null : x.getCharSequence(Notification.EXTRA_TEXT);
-                    if ((text == null || text.length() == 0) && x != null) text = x.getCharSequence(Notification.EXTRA_BIG_TEXT);
-                    JSONObject o = new JSONObject();
-                    o.put("k", s.getKey());
-                    o.put("who", title == null || title.length() == 0 ? fallback : clip(title, 80));
-                    o.put("text", clip(text, 240));
-                    o.put("t", s.getPostTime());
-                    o.put("reply", replyAction(n) != null);
-                    o.put("clear", s.isClearable());
-                    out.put(o);
+                    JSONObject g = new JSONObject();
+                    g.put("p", pkg);
+                    g.put("l", appLabel(pkg));
+                    g.put("items", items);
+                    out.put(g);
                 } catch (Exception e) {
-                    // skip this one
+                    // skip this app
                 }
             }
             return out.toString();
+        }
+
+        @JavascriptInterface
+        public void dismissEvery() {
+            for (String pkg : new ArrayList<>(NotifCounter.byPkg.keySet())) NotifCounter.dismissAll(pkg);
+        }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Ticker", text == null ? "" : text));
+                } catch (Exception e) {
+                    // nothing copied
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openSetting(String key) {
+            runOnUiThread(() -> openSettingPage(key));
         }
 
         @JavascriptInterface

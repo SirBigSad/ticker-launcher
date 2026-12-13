@@ -53,8 +53,18 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
 - **All / Work / Projects / Personal** filter your favorites.
 - **Swipe up** (or tap the blue grid button) for all apps. **Swipe down** for notifications.
   In all apps, **slide your thumb down the A–Z letters** on the right to jump; each letter gives a light tap.
-- **Search** finds apps as you type, then contacts, then the web. Enter opens the top app.
-- **Tap a box** to open what it's about: battery, alarms, notifications, storage, calendar, health app, data usage.
+- **Search** finds apps as you type, then Android settings pages, contacts and the web. Enter opens the top app.
+  It also answers quick questions. Tap the answer to copy it:
+  - **Math:** `12*3.5`, `50 + 10%`, `15% of 80`, `2^10`, `sqrt(16)`
+  - **Conversions:** `5 mi to km`, `70f`, `2 cups in ml`, `5'10`, `90 min`. With no "to", it picks the usual other unit.
+  - **Settings:** `wifi`, `bluetooth`, `brightness`, `hotspot`, `screen time` open that page. `backup` opens Ticker's own settings.
+- **All apps** has group chips at the top: Mine (apps you made), Social, Media, Games, Work, News, Travel, Money,
+  Tools and Other. Ticker uses the category each app gives Android, or guesses from its name.
+  If an app lands in the wrong group, long-press it › **Group in All apps** to move it.
+- **Tap the NEW box** for the **Inbox**: every notification, grouped by app, newest first, with the same group chips.
+  Tap one to open it, swipe it left to clear it, reply from the box under an app, **Clear** an app,
+  or **Clear all** (tap twice to be sure). Notifications that can't be cleared, like a USB alert, stay.
+- **Tap a box** to open what it's about: battery, alarms, the inbox, storage, calendar, health app, data usage.
 - The Home button always brings you back to the top and closes anything open.
 
 ## Editing
