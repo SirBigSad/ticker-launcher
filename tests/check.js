@@ -402,4 +402,55 @@ test('lock screen settings keep only valid values', () => {
   assert.deepStrictEqual(w, { on: false, clock: 'big', notif: 'all', replies: true, music: true, priv: ['com.a'] });
 });
 
+test('search commands: timers, alarms, calls and texts', () => {
+  const at = new Date(2026, 11, 13, 17, 20);
+  assert.deepStrictEqual(C.command('timer 10', at), { kind: 'timer', secs: 600, text: '10 minutes' });
+  assert.strictEqual(C.command('Set a timer for 90 seconds', at).text, '1 minute 30 seconds');
+  assert.strictEqual(C.command('5 min timer', at).secs, 300);
+  assert.strictEqual(C.command('timer 2h', at).secs, 7200);
+  assert.strictEqual(C.command('timer 0', at), null);
+  assert.strictEqual(C.command('timer 99999', at), null);
+  assert.deepStrictEqual(C.command('alarm 6:30am', at), { kind: 'alarm', h: 6, m: 30, text: '6:30 AM' });
+  assert.deepStrictEqual(C.command('alarm 7pm', at), { kind: 'alarm', h: 19, m: 0, text: '7:00 PM' });
+  assert.strictEqual(C.command('alarm 12am', at).h, 0);
+  assert.strictEqual(C.command('alarm 18:45', at).h, 18);
+  assert.strictEqual(C.command('alarm 6:30', at).text, '6:30 PM', 'no am/pm: the next 6:30 to come round');
+  assert.strictEqual(C.command('alarm 6:30', new Date(2026, 11, 13, 23, 0)).text, '6:30 AM');
+  assert.strictEqual(C.command('alarm 25:00', at), null);
+  assert.deepStrictEqual(C.command('call mom', at), { kind: 'call', rest: 'mom' });
+  assert.deepStrictEqual(C.command('Text Mom running late', at), { kind: 'text', rest: 'Mom running late' });
+  assert.strictEqual(C.command('spotify', at), null);
+  assert.strictEqual(C.command('calculator', at), null);
+});
+
+test('search forgives small typos', () => {
+  const apps = [{ l: 'Spotify' }, { l: 'Netflix' }, { l: 'YouTube' }, { l: 'Chrome' }, { l: 'Messages' }, { l: 'Cash App' }];
+  assert.strictEqual(C.search(apps, 'spotfy', 3)[0].l, 'Spotify');
+  assert.strictEqual(C.search(apps, 'yuotube', 3)[0].l, 'YouTube');
+  assert.strictEqual(C.search(apps, 'chorme', 3)[0].l, 'Chrome');
+  assert.strictEqual(C.search(apps, 'cash', 3)[0].l, 'Cash App', 'exact matches still come first');
+  assert.strictEqual(C.search(apps, 'zzzz', 3).length, 0);
+  assert.strictEqual(C.search(apps, 'nt', 3).length, 0, 'short words are not guessed at');
+  assert.strictEqual(C.search([{ l: 'My Tunes', o: 'Spotify' }], 'spoti', 3)[0].l, 'My Tunes', 'renamed apps are found by their real name');
+});
+
+test('names, icons, hidden and paused apps keep only valid values', () => {
+  const d = C.defaults();
+  assert.deepStrictEqual([d.names, d.glyph, d.hidden, d.pause], [{}, {}, [], { apps: [], secs: 5 }]);
+  const s = C.load(JSON.stringify({
+    names: { 'com.spotify.music': '  My   music ', 'bad pkg': 'x', 'com.a': '' },
+    glyph: { 'com.spotify.music': 'vinyl', 'com.b': 'own', 'com.c': '<svg>' },
+    hidden: ['com.tinder', 'com.tinder', 5, 'no way'],
+    pause: { apps: ['com.instagram.android', 'x y'], secs: 10 }
+  }));
+  assert.deepStrictEqual(s.names, { 'com.spotify.music': 'My music' });
+  assert.deepStrictEqual(s.glyph, { 'com.spotify.music': 'vinyl', 'com.b': 'own' });
+  assert.deepStrictEqual(s.hidden, ['com.tinder']);
+  assert.deepStrictEqual(s.pause, { apps: ['com.instagram.android'], secs: 10 });
+  assert.strictEqual(C.load(JSON.stringify({ pause: { apps: [], secs: 7 } })).pause.secs, 5);
+  const gone = C.prune(Object.assign(C.defaults(), { names: { 'com.gone': 'X', 'com.here': 'Y' }, glyph: { 'com.gone': 'vinyl' }, hidden: ['com.gone', 'com.here'], pause: { apps: ['com.gone'], secs: 5 } }),
+    [{ p: 'com.here', c: 'Main', l: 'Here' }]);
+  assert.deepStrictEqual([gone.names, gone.glyph, gone.hidden, gone.pause.apps], [{ 'com.here': 'Y' }, {}, ['com.here'], []]);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

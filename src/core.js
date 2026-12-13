@@ -34,6 +34,10 @@
       theme: { auto: true, pattern: true, month: 0 },
       icons: 'pro',
       lock: { on: false, clock: 'big', notif: 'all', replies: true, music: true, priv: [] },
+      names: {},
+      glyph: {},
+      hidden: [],
+      pause: { apps: [], secs: 5 },
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -129,6 +133,23 @@
       if (mo >= 1 && mo <= 12) s.theme.month = mo;
     }
     if (d.icons === 'original') s.icons = 'original';
+    const isPkg = (p) => typeof p === 'string' && /^[A-Za-z0-9_.]{1,150}$/.test(p);
+    const pkgList = (v, max) => (Array.isArray(v) ? v.filter((p, i, a) => isPkg(p) && a.indexOf(p) === i).slice(0, max) : []);
+    if (d.names && typeof d.names === 'object') {
+      Object.keys(d.names).slice(0, 300).forEach((p) => {
+        const n = typeof d.names[p] === 'string' ? d.names[p].replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+        if (isPkg(p) && n) s.names[p] = n;
+      });
+    }
+    if (d.glyph && typeof d.glyph === 'object') {
+      Object.keys(d.glyph).slice(0, 300).forEach((p) => {
+        if (isPkg(p) && typeof d.glyph[p] === 'string' && /^[a-z0-9]{1,24}$/.test(d.glyph[p])) s.glyph[p] = d.glyph[p];
+      });
+    }
+    s.hidden = pkgList(d.hidden, 300);
+    if (d.pause && typeof d.pause === 'object') {
+      s.pause = { apps: pkgList(d.pause.apps, 100), secs: [3, 5, 10].indexOf(d.pause.secs) >= 0 ? d.pause.secs : 5 };
+    }
     if (d.lock && typeof d.lock === 'object') {
       const l = d.lock;
       s.lock = {
@@ -200,6 +221,10 @@
       .filter(Boolean));
     state.dock = state.dock.map(fix);
     if (state.cats) Object.keys(state.cats).forEach((p) => { if (!byPkg[p]) delete state.cats[p]; });
+    // Names, icons, hidden and paused apps go with the app when it is uninstalled.
+    ['names', 'glyph'].forEach((k) => { if (state[k]) Object.keys(state[k]).forEach((p) => { if (!byPkg[p]) delete state[k][p]; }); });
+    if (Array.isArray(state.hidden)) state.hidden = state.hidden.filter((p) => byPkg[p]);
+    if (state.pause && Array.isArray(state.pause.apps)) state.pause.apps = state.pause.apps.filter((p) => byPkg[p]);
     return state;
   }
 
@@ -312,6 +337,89 @@
     return next;
   }
 
+  // Edit distance with swaps counted as one, stopping early once it is past max.
+  function near(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return false;
+    const n = a.length;
+    const m = b.length;
+    let prev2 = null;
+    let prev = [];
+    for (let j = 0; j <= m; j++) prev[j] = j;
+    for (let i = 1; i <= n; i++) {
+      const cur = [i];
+      let best = i;
+      for (let j = 1; j <= m; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+        if (prev2 && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+        cur[j] = v;
+        if (v < best) best = v;
+      }
+      if (best > max) return false;
+      prev2 = prev;
+      prev = cur;
+    }
+    return prev[m] <= max;
+  }
+  // A typo-tolerant match: the typed word is within one slip (two for long words) of the start of the name or one of its words.
+  function fuzzy(label, q) {
+    if (q.length < 4) return false;
+    const max = q.length >= 7 ? 2 : 1;
+    const words = [label].concat(label.split(/[\s\-_.]+/).filter(Boolean));
+    return words.some((w) => near(q, w.slice(0, q.length), max) || near(q, w, max));
+  }
+
+  /*
+   * Things to do, typed into search: "timer 10", "10 min timer", "alarm 6:30", "alarm 7pm",
+   * "call mom", "text mom running late". Returns null when it isn't one of those.
+   */
+  function command(q, now) {
+    const t = String(q || '').trim().replace(/\s+/g, ' ');
+    const low = t.toLowerCase();
+    const unit = (u) => (!u || /^m/.test(u) ? 60 : /^s/.test(u) ? 1 : 3600);
+    let m = low.match(/^(?:set (?:a )?)?timer (?:for )?(\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?)?$/) ||
+      low.match(/^(\d+(?:\.\d+)?) ?(s|secs?|seconds?|m|mins?|minutes?|h|hrs?|hours?) timer$/);
+    if (m) {
+      const secs = Math.round(parseFloat(m[1]) * unit(m[2]));
+      if (secs < 1 || secs > 86400) return null;
+      const h = Math.floor(secs / 3600);
+      const mm = Math.floor(secs / 60) % 60;
+      const ss = secs % 60;
+      const parts = [];
+      if (h) parts.push(h + (h === 1 ? ' hour' : ' hours'));
+      if (mm) parts.push(mm + (mm === 1 ? ' minute' : ' minutes'));
+      if (ss) parts.push(ss + (ss === 1 ? ' second' : ' seconds'));
+      return { kind: 'timer', secs: secs, text: parts.join(' ') };
+    }
+    m = low.match(/^(?:set (?:an? )?)?alarm (?:for |at )?(\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)?$/) ||
+      low.match(/^wake me (?:up )?(?:at )?(\d{1,2})(?::(\d{2}))? ?(am|pm|a|p)?$/);
+    if (m) {
+      let h = Number(m[1]);
+      const min = Number(m[2] || 0);
+      if (h > 23 || min > 59) return null;
+      if (m[3]) {
+        if (h < 1 || h > 12) return null;
+        const pm = m[3].charAt(0) === 'p';
+        h = (h % 12) + (pm ? 12 : 0);
+      } else if (h >= 1 && h <= 12 && now) {
+        // No am/pm: the next time that comes round.
+        const d = now instanceof Date ? now : new Date(now);
+        const mins = d.getHours() * 60 + d.getMinutes();
+        const am = (h % 12) * 60 + min;
+        if (am <= mins && am + 720 > mins) h = (h % 12) + 12;
+        else h = h % 12;
+      }
+      const ap = h >= 12 ? 'PM' : 'AM';
+      const h12 = h % 12 === 0 ? 12 : h % 12;
+      return { kind: 'alarm', h: h, m: min, text: h12 + ':' + String(min).padStart(2, '0') + ' ' + ap };
+    }
+    m = t.match(/^call (.+)$/i);
+    if (m) return { kind: 'call', rest: m[1] };
+    m = t.match(/^(?:text|message|msg|sms) (.+)$/i);
+    if (m) return { kind: 'text', rest: m[1] };
+    return null;
+  }
+
   function initials(label) {
     return label.split(/[\s\-_.]+/).filter(Boolean).map((w) => w.charAt(0)).join('');
   }
@@ -321,14 +429,19 @@
     q = String(q || '').trim().toLowerCase();
     if (!q) return [];
     const hits = [];
+    const score = (l) => {
+      if (l === q) return 0;
+      if (l.indexOf(q) === 0) return 1;
+      if (l.split(/[\s\-_.]+/).some((w) => w.indexOf(q) === 0)) return 2;
+      if (l.indexOf(q) >= 0) return 3;
+      if (q.length > 1 && initials(l).indexOf(q) === 0) return 4;
+      if (fuzzy(l, q)) return 5;
+      return -1;
+    };
     apps.forEach((a) => {
-      const l = a.l.toLowerCase();
-      let s = -1;
-      if (l === q) s = 0;
-      else if (l.indexOf(q) === 0) s = 1;
-      else if (l.split(/[\s\-_.]+/).some((w) => w.indexOf(q) === 0)) s = 2;
-      else if (l.indexOf(q) >= 0) s = 3;
-      else if (q.length > 1 && initials(l).indexOf(q) === 0) s = 4;
+      let s = score(a.l.toLowerCase());
+      // An app you renamed is still found by its real name.
+      if (s < 0 && a.o && a.o !== a.l) s = score(String(a.o).toLowerCase());
       if (s >= 0) hits.push({ a: a, s: s });
     });
     hits.sort((x, y) => x.s - y.s || x.a.l.localeCompare(y.a.l, undefined, { sensitivity: 'base' }));
@@ -758,6 +871,7 @@
   }
 
   const Core = {
+    command, fuzzy, near,
     SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,
     defaults, load, key, isApp, isFolder, uniqueApps, sortApps, guessGroup, seed, prune,
     dayLabel, eventBox, weatherText, fmtBytes, fmtCount,

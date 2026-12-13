@@ -36,6 +36,8 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.Rect;
 import android.hardware.Sensor;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
@@ -52,6 +54,7 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.net.Uri;
 import android.os.BatteryManager;
+import android.os.CancellationSignal;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
@@ -95,6 +98,7 @@ import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,6 +110,8 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     private static final int BG = 0xFF0B0E11;
     private static final int REQ_RESTORE = 21;
+    private static final int REQ_AUTH = 22;
+    private CancellationSignal authCancel;
     private static final int KEEP_BACKUPS = 7;
     private WebView web;
     private boolean ready = false;
@@ -253,6 +259,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
+        if (code == REQ_AUTH) { send(result == RESULT_OK ? "auth:ok" : "auth:fail"); return; }
         if (code != REQ_RESTORE || result != RESULT_OK || data == null || data.getData() == null) return;
         String text = readText(data.getData(), 2 * 1024 * 1024);
         if (text == null) text = "";
@@ -273,6 +280,60 @@ public class MainActivity extends Activity {
 
     protected void send(String name) {
         if (web != null) web.evaluateJavascript("window.T&&T.event('" + name + "')", null);
+    }
+
+    // ---- Private apps: fingerprint, face or the phone's PIN ------------------------------
+
+    /** Asks for your fingerprint (or PIN), then tells the page "auth:ok", "auth:fail", or "auth:none" when the phone has no screen lock. */
+    private void authenticate() {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isDeviceSecure()) { send("auth:none"); return; }
+        if (Build.VERSION.SDK_INT >= 28) {
+            BiometricPrompt.Builder b = new BiometricPrompt.Builder(this)
+                .setTitle("Private apps")
+                .setSubtitle("Unlock to see your hidden apps");
+            if (Build.VERSION.SDK_INT >= 30) {
+                b.setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else if (Build.VERSION.SDK_INT >= 29) {
+                b.setDeviceCredentialAllowed(true);
+            } else {
+                b.setNegativeButton("Use PIN", getMainExecutor(), (d, w) -> credentialFallback(km));
+            }
+            if (authCancel != null) authCancel.cancel();
+            authCancel = new CancellationSignal();
+            try {
+                b.build().authenticate(authCancel, getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+                    @Override
+                    public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) {
+                        send("auth:ok");
+                    }
+
+                    @Override
+                    public void onAuthenticationError(int code, CharSequence msg) {
+                        if (Build.VERSION.SDK_INT < 29 && code != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED && code != BiometricPrompt.BIOMETRIC_ERROR_CANCELED) {
+                            credentialFallback(km);
+                        } else {
+                            send("auth:fail");
+                        }
+                    }
+                });
+            } catch (Exception e) {
+                credentialFallback(km);
+            }
+        } else {
+            credentialFallback(km);
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void credentialFallback(KeyguardManager km) {
+        Intent i = km.createConfirmDeviceCredentialIntent("Private apps", "Unlock to see your hidden apps");
+        if (i == null) { send("auth:none"); return; }
+        try {
+            startActivityForResult(i, REQ_AUTH);
+        } catch (Exception e) {
+            send("auth:fail");
+        }
     }
 
     // ---- the lock screen ------------------------------------------------------------
@@ -1816,6 +1877,80 @@ public class MainActivity extends Activity {
                 // no contacts
             }
             return out.toString();
+        }
+
+        /** People whose name (or number) starts with q, with their phone numbers, for "call mom" and "text mom". */
+        @JavascriptInterface
+        public String phones(String q) {
+            JSONArray out = new JSONArray();
+            if (!hasContacts() || q == null || q.trim().isEmpty()) return out.toString();
+            String[] cols = {
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME_PRIMARY,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.TYPE,
+                ContactsContract.CommonDataKinds.Phone.LABEL
+            };
+            Uri uri = Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(q.trim()));
+            HashSet<String> seen = new HashSet<>();
+            String order = ContactsContract.CommonDataKinds.Phone.IS_SUPER_PRIMARY + " DESC";
+            try (Cursor c = getContentResolver().query(uri, cols, null, null, order)) {
+                while (c != null && c.moveToNext() && out.length() < 4) {
+                    String num = c.getString(1);
+                    if (num == null) continue;
+                    String bare = num.replaceAll("[^+0-9]", "");
+                    if (bare.isEmpty() || !seen.add(bare)) continue;
+                    JSONObject o = new JSONObject();
+                    o.put("n", c.getString(0));
+                    o.put("num", num);
+                    o.put("t", String.valueOf(ContactsContract.CommonDataKinds.Phone.getTypeLabel(getResources(), c.getInt(2), c.getString(3))));
+                    out.put(o);
+                }
+            } catch (Exception e) {
+                // no contacts
+            }
+            return out.toString();
+        }
+
+        /** Opens the phone app with the number filled in; you tap call. */
+        @JavascriptInterface
+        public void dial(String num) {
+            runOnUiThread(() -> start(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(num == null ? "" : num)))));
+        }
+
+        /** Opens your texting app with the message written; you tap send. */
+        @JavascriptInterface
+        public void sms(String num, String body) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(num == null ? "" : num)));
+                if (body != null && !body.isEmpty()) i.putExtra("sms_body", body);
+                start(i);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean setTimer(int secs, String label) {
+            if (secs < 1 || secs > 86400) return false;
+            Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, secs)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+            if (label != null && !label.isEmpty()) i.putExtra(AlarmClock.EXTRA_MESSAGE, label);
+            return tryStart(i);
+        }
+
+        @JavascriptInterface
+        public boolean setAlarm(int hour, int minutes, String label) {
+            if (hour < 0 || hour > 23 || minutes < 0 || minutes > 59) return false;
+            Intent i = new Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minutes)
+                .putExtra(AlarmClock.EXTRA_SKIP_UI, true);
+            if (label != null && !label.isEmpty()) i.putExtra(AlarmClock.EXTRA_MESSAGE, label);
+            return tryStart(i);
+        }
+
+        @JavascriptInterface
+        public void authenticate() {
+            runOnUiThread(() -> MainActivity.this.authenticate());
         }
 
         @JavascriptInterface

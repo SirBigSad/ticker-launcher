@@ -35,7 +35,9 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
 - **Folders** are one bubble on the ring. Tap one to open it on the ring; **‹ Back** closes it.
   A folder can open its main app instead (hold it › *Tap: main*); then hold it and pick *Open* to see the rest.
 - **Hold an app** for actions: keep your finger down and slide to one, then let go (or let go and tap one).
-  Pin or unpin, put it in the dock, move it to a folder, change its group, app info, or jump to its notifications.
+  Pin or unpin, put it in the dock, move it to a folder, change its group, jump to its notifications, or **Edit**.
+- **Edit** (hold an app › Edit) is where you **rename** it, **change its icon** (pick any drawing, or the app's own icon),
+  turn on the **mindful pause** for it, **hide** it, see app info or uninstall. A renamed app is still found by its real name.
 - **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
 - **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
   Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply
@@ -45,6 +47,11 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
   - **Math:** `12*3.5`, `50 + 10%`, `15% of 80`, `2^10`, `sqrt(16)`
   - **Conversions:** `5 mi to km`, `70f`, `2 cups in ml`, `5'10`, `90 min`
   - **Settings:** `wifi`, `bluetooth`, `brightness`, `hotspot` open that page. `backup` opens Ticker's own settings.
+  - **Do things** (press Enter or tap the top row): `timer 10`, `5 min timer`, `alarm 6:30am`, `alarm 7pm`
+    set them in your Clock app. `call mom` opens the phone app with her number ready; `text mom running late`
+    opens your texting app with the message written. You still tap call or send. A number works too: `call 555 1234`.
+  - **Notifications:** words from your notifications (a name, "shipped") show the match; tap it to open it.
+  - **Typos are OK:** `spotfy`, `yuotube` and `chorme` still find the app.
   Your recent searches show at the top; tap one to run it again.
 - **Music card:** play/pause and skip. **Swipe it left or right** to hide it until the next song
   (or until music plays again, if it was paused).
@@ -76,6 +83,19 @@ on a dark disc, in the month's colors, lit from the search button. Each app on t
 made for what it does (no brand logos). Apps not on the list show their own one-color icon if they have one
 (Android 13 and up), otherwise a drawing guessed from their name or kind, otherwise their first letter.
 To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
+
+## Hidden apps (Private)
+
+Hold an app › Edit › **Hide app**. It leaves All apps, search, the wheel and the dock, and moves to
+**Private**, the last group on the All apps dial (only there once something is hidden). Private opens with your
+fingerprint, face or the phone's PIN, and locks again when you leave All apps. Tap **Unhide** to bring an app back.
+Gear › **Hidden apps** opens it too. If the phone has no screen lock, Private opens without one.
+
+## Mindful pause
+
+Pick apps you'd like to open less (Gear › **Mindful pause**, or hold an app › Edit). When you open one, Ticker shows
+a slow breathing circle and how many times you've opened it today. **Not now** (or Back) closes it; **Open** unlocks
+after the pause you chose (3, 5 or 10 seconds). **Add social, video and games** picks those groups in one tap.
 
 ## Lock screen
 

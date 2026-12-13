@@ -60,6 +60,13 @@
     open: 'M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6',
     pencil: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
     out: 'M15 12H3 M9 6l-6 6 6 6 M21 4v16',
+    timer: 'M12 8v5l3 2 M9 2h6 M12 5a8 8 0 1 0 0 16a8 8 0 1 0 0-16z',
+    alarm: 'M12 8v5l3 2 M12 5a8 8 0 1 0 0 16a8 8 0 1 0 0-16z M5 3L2 6 M19 3l3 3',
+    msg: 'M4 5h16v11H9l-5 4z',
+    eyeoff: 'M3 12s3.5-6 9-6c1.6 0 3 .5 4.2 1.2 M21 12s-3.5 6-9 6c-1.6 0-3-.5-4.2-1.2 M4 4l16 16',
+    eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
+    leaf: 'M5 19c0-8 6-14 15-14 0 9-6 15-14 15 M5 19l7-7',
+    finger: 'M7 11a5 5 0 0 1 10 0v2 M12 11v4c0 2-.6 4-2 5.5 M9.5 13.5c0 2.5-.7 4.5-2 6 M14.5 13c0 3-.5 5.5-1.5 7.5 M4.5 9a8 8 0 0 1 15 0 M17 16.5c-.2 1.3-.6 2.5-1 3.5',
     palette: 'M12 3a9 9 0 1 0 0 18c1.2 0 2-1 2-2s-.6-1.6-.6-2.4c0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01 M17 11h.01'
   };
   const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png';
@@ -83,7 +90,8 @@
   function buzz(kind) { if (state.haptics !== 'off') call('buzz', kind, state.haptics); }
 
   // ---- what the phone tells us -------------------------------------------------------
-  let apps = [];
+  let apps = [];      // the apps you see: everything but hidden ones
+  let allApps = [];   // every app, hidden ones included
   let byKey = {};
   let byPkg = {};
   let status = {};
@@ -97,21 +105,31 @@
 
   function loadApps() {
     const list = ask('apps', []);
-    apps = Array.isArray(list) ? C.sortApps(list.filter(C.isApp).map((a) => ({
-      p: a.p, c: a.c, l: String(a.l || a.p), cat: typeof a.cat === 'number' ? a.cat : -1, sys: a.sys === true
-    }))) : [];
+    allApps = Array.isArray(list) ? list.filter(C.isApp).map((a) => ({
+      p: a.p, c: a.c, o: String(a.l || a.p), l: String(a.l || a.p), cat: typeof a.cat === 'number' ? a.cat : -1, sys: a.sys === true
+    })) : [];
     byKey = {};
     byPkg = {};
-    apps.forEach((a) => {
+    allApps.forEach((a) => {
       byKey[C.key(a)] = a;
       if (!byPkg[a.p]) byPkg[a.p] = a;
     });
-    if (apps.length) {
-      C.seed(state, apps, ask('defaults', {}));
-      C.prune(state, apps);
+    if (allApps.length) {
+      C.seed(state, allApps, ask('defaults', {}));
+      C.prune(state, allApps);
       save();
     }
+    syncApps();
   }
+  // Your own names, A to Z order, and hidden apps taken out of the list you see.
+  function syncApps() {
+    allApps.forEach((a) => { a.l = state.names[a.p] || a.o; });
+    allApps = C.sortApps(allApps);
+    const hid = {};
+    state.hidden.forEach((p) => { hid[p] = true; });
+    apps = allApps.filter((a) => !hid[a.p]);
+  }
+  const isHidden = (p) => state.hidden.indexOf(p) >= 0;
   const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
   function loadMedia() {
     const m = status.notif ? ask('media', {}) || {} : {};
@@ -133,7 +151,7 @@
   // ---- what is on screen -------------------------------------------------------------
   const ui = {
     group: state.group, folder: null, offset: 0, editing: false,
-    drawer: null, inbox: null, search: false, query: '', sheet: null, petals: null, preview: 0
+    drawer: null, inbox: null, search: false, query: '', sheet: null, petals: null, preview: 0, pause: null, privOpen: false, cmds: []
   };
   let inboxData = [];
   let inboxPending = false;
@@ -150,7 +168,9 @@
   // Apps on the list get their drawing. Others show their own one-color icon if they have one,
   // then a drawing guessed from the name or kind of app, then their first letter.
   function glyphFor(a, l) {
-    return GL.find(byPkg[a.p] ? byPkg[a.p].l : l, a.p);
+    const own = state.glyph[a.p];
+    if (own && GL.G[own]) return own;
+    return GL.find(byPkg[a.p] ? byPkg[a.p].o : l, a.p);
   }
   const monoUrl = (a) => '/mono/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png?c=' + monoColor;
   function uicon(a, l) {
@@ -165,7 +185,7 @@
     return '<span class="bub uic" aria-hidden="true"><span class="rim"></span>' + inner + '</span>';
   }
   function bub(a, l) {
-    if (unified()) return uicon(a, l);
+    if (unified() && state.glyph[a.p] !== 'own') return uicon(a, l);
     return '<span class="bub" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
       '<img src="' + esc(iconUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.remove()"></span>';
   }
@@ -513,6 +533,8 @@
     $('scrim').hidden = false;
     $('sheet').hidden = false;
     if (s.type === 'rename') setTimeout(() => { const f = $('fname'); if (f) { f.focus(); f.select(); } }, 220);
+    if (s.type === 'aname') setTimeout(() => { const f = $('aname'); if (f) { f.focus(); f.select(); } }, 220);
+    $('sheet').scrollTop = 0;
   }
   function closeSheet() {
     if (!ui.sheet) return;
@@ -537,7 +559,8 @@
     renderAll();
   }
   function goBack() {
-    if (ui.petals) closePetals();
+    if (ui.pause) closePause(true);
+    else if (ui.petals) closePetals();
     else if (ui.sheet) closeSheet();
     else if (ui.search) closeSearch();
     else if (ui.inbox) closeInbox();
@@ -555,6 +578,7 @@
   }
   function launch(a, el) {
     if (!a) return;
+    if (state.pause.apps.indexOf(a.p) >= 0) { showPause(a, el); return; }
     const r = rectOf(el);
     leftAt = Date.now();
     if (call('launchFrom', a.p, a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
@@ -590,11 +614,14 @@
   function closeDrawer() {
     if (!ui.drawer) return;
     ui.drawer = null;
+    ui.privOpen = false;
     hideOverlay('drawer');
   }
   function dialGroups() {
     const counts = C.catCounts(apps, state.cats);
-    return [['all', 'All', apps.length]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
+    const list = [['all', 'All', apps.length]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
+    if (state.hidden.length && ui.drawer && ui.drawer.mode === 'browse') list.push(['private', 'Private', ui.privOpen ? state.hidden.length : '•']);
+    return list;
   }
   function renderDrawer() {
     const d = ui.drawer;
@@ -621,6 +648,18 @@
     if (q) {
       const found = C.search(apps, q, 300);
       h = found.length ? found.map(row).join('') : '<div class="dempty">No apps match “' + esc(q) + '”.</div>';
+    } else if (d.g === 'private') {
+      if (!ui.privOpen) {
+        h = '<div class="plock"><span class="pfi" aria-hidden="true">' + svg(I.finger, 40, 1.8) + '</span><b>Private</b>' +
+          '<span>Your hidden apps. Unlock with your fingerprint or PIN.</span>' +
+          '<button type="button" class="bb solid" data-act="punlock">Unlock</button></div>';
+      } else {
+        const list = allApps.filter((a) => isHidden(a.p));
+        h = '<div class="dsec"><b>Private</b><span>' + list.length + ' hidden</span></div>' + list.map((a) =>
+          '<div class="prow"><button type="button" class="drow" data-act="dopen" data-k="' + esc(C.key(a)) + '">' + bub(a, a.l) + '<span class="nm">' + esc(a.l) + '</span></button>' +
+          '<button type="button" class="pun" data-act="unhide" data-p="' + esc(a.p) + '">Unhide</button></div>').join('') +
+          '<div class="snote">Hidden apps stay out of All apps, search and the wheel. They lock again when you leave All apps.</div>';
+      }
     } else if (d.g === 'all') {
       let sec = null;
       apps.forEach((a) => {
@@ -704,13 +743,74 @@
     hideOverlay('search');
   }
   function remember(q) { state.recent = C.addRecent(state.recent, q); save(); }
+  // People with a phone number whose name starts the text; what's left is the message.
+  function whoFrom(rest) {
+    const t = rest.trim();
+    if (/^[+(]?\d[\d\s().-]{2,}$/.test(t)) return { people: [{ n: t, num: t, t: 'Number' }], body: '' };
+    const words = t.split(' ');
+    for (let k = Math.min(3, words.length); k >= 1; k--) {
+      const found = ask('phones', [], words.slice(0, k).join(' '));
+      if (Array.isArray(found) && found.length) return { people: found.filter((x) => x && x.num).slice(0, 3), body: words.slice(k).join(' ') };
+    }
+    return null;
+  }
+  // What a typed command turns into: rows with something to do. Empty when it isn't a command.
+  function commandRows(q) {
+    const c = C.command(q, new Date());
+    if (!c) return [];
+    if (c.kind === 'timer') return [{ run: 'timer', secs: c.secs, icon: I.timer, title: 'Set a timer for ' + c.text, sub: 'Runs in your Clock app', done: 'Timer set for ' + c.text }];
+    if (c.kind === 'alarm') return [{ run: 'alarm', h: c.h, m: c.m, icon: I.alarm, title: 'Set an alarm for ' + c.text, sub: 'Saved in your Clock app', done: 'Alarm set for ' + c.text }];
+    const who = whoFrom(c.rest);
+    if (!who) {
+      return status.contacts ? [] : [{ run: 'askc', icon: I.person, title: 'Let Ticker find people', sub: 'To ' + c.kind + ' someone by name, allow contacts' }];
+    }
+    return who.people.map((x) => c.kind === 'call'
+      ? { run: 'call', num: x.num, icon: I.phone, title: 'Call ' + x.n, sub: x.t + ' · ' + x.num }
+      : { run: 'text', num: x.num, body: who.body, icon: I.msg, title: 'Text ' + x.n, sub: who.body ? '“' + who.body + '”' : x.t + ' · ' + x.num });
+  }
+  function runCommand(r) {
+    if (!r) return;
+    remember(ui.query);
+    if (r.run === 'askc') { call('askContacts'); return; }
+    let ok = true;
+    if (r.run === 'timer') ok = call('setTimer', r.secs, '') !== false;
+    else if (r.run === 'alarm') ok = call('setAlarm', r.h, r.m, '') !== false;
+    else if (r.run === 'call') { leftAt = Date.now(); call('dial', r.num); }
+    else if (r.run === 'text') { leftAt = Date.now(); call('sms', r.num, r.body || ''); }
+    if (!ok) { toast('No clock app could take that'); return; }
+    if (r.done) { toast(r.done); buzz('click'); }
+    closeSearch();
+  }
+  // Notifications whose sender or words match what you typed (hidden apps left out).
+  function noteHits(q) {
+    if (!status.notif || q.length < 2) return [];
+    const low = q.toLowerCase();
+    const d = ask('inbox', []);
+    const out = [];
+    (Array.isArray(d) ? d : []).forEach((g) => {
+      if (!g || !g.p || !Array.isArray(g.items) || isHidden(g.p)) return;
+      const app = String(g.l || '');
+      g.items.forEach((n) => {
+        if (out.length >= 3 || !n || !n.k) return;
+        const hay = (String(n.who || '') + ' ' + String(n.text || '') + ' ' + app).toLowerCase();
+        if (hay.indexOf(low) >= 0) out.push({ k: n.k, p: g.p, app: label({ p: g.p, l: app }), who: n.who || app, text: n.text || '', t: n.t });
+      });
+    });
+    return out;
+  }
   function renderResults() {
     const q = ui.query.trim();
     $('qclear').hidden = !q;
     $('srecent').innerHTML = state.recent.length && !q ? '<span class="ovl">RECENT</span><div class="row">' +
       state.recent.map((r) => '<button type="button" class="rec" data-act="rec" data-q="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</div>' : '';
+    ui.cmds = [];
     if (!q) { $('sres').innerHTML = ''; return; }
     let h = '';
+    ui.cmds = commandRows(q);
+    if (ui.cmds.length) {
+      h += '<div class="card cmds">' + ui.cmds.map((r, i) => '<button type="button" class="srow2 cmd" data-act="res-cmd" data-i="' + i + '"><span class="ci">' + svg(r.icon, 18) + '</span>' +
+        '<span class="st"><span>' + esc(r.title) + '</span><small>' + esc(r.sub) + '</small></span>' + (i === 0 ? '<span class="go">' + svg(I.up, 16, 2.4) + '</span>' : '') + '</button>').join('') + '</div>';
+    }
     const math = C.calc(q);
     const conv = math ? null : C.convert(q);
     if (math || conv) {
@@ -728,7 +828,13 @@
       h += '<div class="card">' + sets.map((st) => '<button type="button" class="srow2" data-act="res-set" data-k="' + esc(st.k) + '"><span class="ci">' + svg(I.gear, 18) + '</span>' +
         '<span class="st"><span>' + esc(st.n) + '</span><small>' + (st.k === 'ticker' ? 'In Ticker' : 'Android settings') + '</small></span></button>').join('') + '</div>';
     }
-    if (status.contacts && q.length >= 2) {
+    const notes = noteHits(q);
+    if (notes.length) {
+      const now = Date.now();
+      h += '<div class="card">' + notes.map((n) => '<button type="button" class="srow2" data-act="res-note" data-k="' + esc(n.k) + '"><span class="ci">' + svg(I.bell, 18) + '</span>' +
+        '<span class="st"><span>' + esc(n.who) + '</span><small>' + esc(n.app + (n.text ? ' · ' + n.text : '')) + '</small></span><small class="ago">' + esc(C.ago(n.t, now)) + '</small></button>').join('') + '</div>';
+    }
+    if (status.contacts && q.length >= 2 && !ui.cmds.length) {
       const people = ask('contacts', [], q);
       if (Array.isArray(people) && people.length) {
         h += '<div class="card">' + people.slice(0, 4).map((p) => '<button type="button" class="srow2" data-act="res-contact" data-id="' + esc(p.id) + '" data-key="' + esc(p.k) + '">' +
@@ -739,6 +845,115 @@
     $('sres').innerHTML = h;
     const box = $('sres');
     box.scrollTop = box.scrollHeight;
+  }
+
+  // ---- your names, hidden apps and the Private group ----------------------------------------
+  function setName(a, text) {
+    const full = byPkg[a.p] || a;
+    const n = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    if (!n || n === full.o) delete state.names[a.p]; else state.names[a.p] = n;
+    save(); syncApps(); buzz('click');
+    renderAll();
+  }
+  function setHidden(p, hide) {
+    const a = byPkg[p];
+    const i = state.hidden.indexOf(p);
+    if (hide && i < 0) {
+      state.hidden.push(p);
+      // A hidden app leaves the wheel, the dock and folders, so nothing points at it.
+      state.favs = state.favs.map((f) => (C.isFolder(f) ? Object.assign({}, f, { apps: f.apps.filter((x) => x.p !== p) }) : f))
+        .filter((f) => (C.isFolder(f) ? f.apps.length > 0 : f.p !== p));
+      state.dock = state.dock.map((d) => (d && d.p === p ? null : d));
+      tidyFavs();
+      toast((a ? a.l : 'App') + ' is hidden. Find it in All apps › Private');
+    } else if (!hide && i >= 0) {
+      state.hidden.splice(i, 1);
+      toast((a ? a.l : 'App') + ' is back in All apps');
+    }
+    save(); syncApps(); buzz('click');
+    renderAll();
+  }
+  function askPrivate() {
+    if (ui.privOpen) return;
+    if (!N) { ui.privOpen = true; renderDrawer(); return; }
+    call('authenticate');
+  }
+  function privateResult(how) {
+    if (!ui.drawer) return;
+    if (how === 'ok' || how === 'none') {
+      ui.privOpen = true;
+      ui.drawer.g = 'private';
+      buzz('click');
+      if (how === 'none') toast('Set a screen lock in Android to protect Private');
+    } else {
+      toast('Private stays locked');
+    }
+    renderDrawer();
+  }
+
+  // ---- mindful pause --------------------------------------------------------------------
+  const OPENS = 'ticker.opens';
+  function opensToday() {
+    const today = new Date().toDateString();
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(OPENS) || 'null'); } catch (e) { o = null; }
+    return o && o.day === today && o.n && typeof o.n === 'object' ? o : { day: today, n: {} };
+  }
+  function countOpen(p) {
+    const o = opensToday();
+    o.n[p] = (Number(o.n[p]) | 0) + 1;
+    try { localStorage.setItem(OPENS, JSON.stringify(o)); } catch (e) { /* storage full */ }
+  }
+  function togglePause(p) {
+    const i = state.pause.apps.indexOf(p);
+    if (i >= 0) state.pause.apps.splice(i, 1);
+    else if (state.pause.apps.length < 100) state.pause.apps.push(p);
+    save(); buzz('tick');
+  }
+  let pauseTimer = 0;
+  function showPause(a, el) {
+    const n = Number(opensToday().n[a.p]) | 0;
+    const secs = state.pause.secs;
+    ui.pause = { a: a, r: rectOf(el), until: Date.now() + secs * 1000 };
+    const times = n === 0 ? 'First time today' : n === 1 ? 'You’ve opened it once today' : 'You’ve opened it ' + n + ' times today';
+    $('pause').innerHTML = '<div class="pbox"><div class="breath" aria-hidden="true"><i></i><i></i>' + bub(a, a.l) + '</div>' +
+      '<b class="pq" id="pword">Breathe in</b><span class="pn">' + esc(times) + '</span>' +
+      '<div class="pbtns"><button type="button" class="bb solid" data-act="pause-no">Not now</button>' +
+      '<button type="button" class="bb" data-act="pause-go" id="pgo" disabled>Open ' + esc(a.l) + ' in ' + secs + '</button></div></div>';
+    $('pause').style.setProperty('--pt', (secs <= 3 ? 3 : 4) + 's');
+    $('pause').hidden = false;
+    buzz('tick');
+    clearInterval(pauseTimer);
+    pauseTimer = setInterval(tickPause, 250);
+  }
+  function tickPause() {
+    const pz = ui.pause;
+    if (!pz) { clearInterval(pauseTimer); return; }
+    const left = Math.ceil((pz.until - Date.now()) / 1000);
+    const go = $('pgo');
+    const word = $('pword');
+    const cycle = parseFloat(getComputedStyle($('pause')).getPropertyValue('--pt')) || 4;
+    if (word) word.textContent = Math.floor((Date.now() - (pz.until - state.pause.secs * 1000)) / (cycle * 1000)) % 2 ? 'Breathe out' : 'Breathe in';
+    if (!go) return;
+    if (left > 0) go.textContent = 'Open ' + pz.a.l + ' in ' + left;
+    else if (go.disabled) { go.disabled = false; go.textContent = 'Open ' + pz.a.l; buzz('tick'); }
+  }
+  function closePause(chose) {
+    if (!ui.pause) return;
+    ui.pause = null;
+    clearInterval(pauseTimer);
+    $('pause').hidden = true;
+    $('pause').innerHTML = '';
+    if (chose) { buzz('click'); toast('Nice. Put the phone down for a bit'); }
+  }
+  function openPaused() {
+    const pz = ui.pause;
+    if (!pz) return;
+    closePause(false);
+    countOpen(pz.a.p);
+    leftAt = Date.now();
+    const r = pz.r;
+    if (call('launchFrom', pz.a.p, pz.a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', pz.a.p, pz.a.c) === false) toast('Could not open ' + label(pz.a));
   }
 
   // ---- inbox ------------------------------------------------------------------------------
@@ -852,18 +1067,18 @@
     const list = [];
     if (n) list.push(P('notifs', n + ' new', I.bell));
     if (t.kind === 'dock') {
-      list.push(P('dockchange', 'Change', I.swap), P('dockremove', 'Remove', I.minus), P('info', 'Info', I.info));
+      list.push(P('dockchange', 'Change', I.swap), P('dockremove', 'Remove', I.minus), P('info', 'Edit', I.pencil));
       return list;
     }
     if (t.kind === 'fapp') {
       if (t.j > 0) list.push(P('main', 'Main app', I.star));
-      list.push(P('out', 'Take out', I.out), P('dock', 'Dock', I.dock), P('info', 'Info', I.info));
+      list.push(P('out', 'Take out', I.out), P('dock', 'Dock', I.dock), P('info', 'Edit', I.pencil));
       return list;
     }
     const pinned = state.favs.some((f) => !C.isFolder(f) && C.key(f) === C.key(a));
     list.push(P('pin', pinned ? 'Unpin' : 'Pin', pinned ? I.unpin : I.pin), P('dock', 'Dock', I.dock));
     if (pinned) list.push(P('folder', 'Folder', I.folder));
-    list.push(P('group', 'Group', I.groups), P('info', 'Info', I.info));
+    list.push(P('group', 'Group', I.groups), P('info', 'Edit', I.pencil));
     return list.slice(0, 6);
   }
   function openPetals(t, el) {
@@ -1135,7 +1350,53 @@
         C.CATS.map((c) => srow('s-cat', esc(C.CAT_NAME[c]), '', own === c ? ok : '', ' data-c="' + c + '"')).join('');
     } else if (s.type === 'info') {
       const a = s.app;
-      h += '<div class="shead">' + bub(a, label(a)) + '<h3>' + esc(label(a)) + '</h3></div>' + srow('s-open', 'Open') + srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+      const full = byPkg[a.p] || a;
+      const hid = isHidden(a.p);
+      const own = state.glyph[a.p];
+      const iconSub = own === 'own' ? 'The app’s own icon' : own && GL.G[own] ? 'Your pick' : 'Automatic';
+      h += '<div class="shead">' + bub(a, label(a)) + '<span class="stack"><h3>' + esc(label(a)) + '</h3>' +
+        (state.names[a.p] ? '<span class="ssub">' + esc(full.o) + '</span>' : '') + '</span></div>' +
+        srow('s-open', 'Open') +
+        srow('s-aname', '<span class="stack"><span>Rename</span><span class="ssub">' + (state.names[a.p] ? 'Your name · was ' + esc(full.o) : 'Give it a name you like') + '</span></span>', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
+        srow('s-aicon', '<span class="stack"><span>Change icon</span><span class="ssub">' + iconSub + (unified() ? '' : ' · shows with Glow Pro icons') + '</span></span>', '', '<span class="sub">' + svg(I.palette, 18) + '</span>') +
+        sw('s-apause', 'Mindful pause', state.pause.apps.indexOf(a.p) >= 0, 'A few breaths before it opens') +
+        srow('s-ahide', '<span class="stack"><span>' + (hid ? 'Unhide' : 'Hide app') + '</span><span class="ssub">' + (hid ? 'Back in All apps and search' : 'Moves it to Private, behind your fingerprint') + '</span></span>', '', '<span class="sub">' + svg(hid ? I.eye : I.eyeoff, 18) + '</span>') +
+        srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'aname') {
+      const a = s.app;
+      const full = byPkg[a.p] || a;
+      h += '<h3 class="stitle">Name for ' + esc(full.o) + '</h3><form class="rename aname"><input id="aname" type="text" maxlength="40" value="' + esc(label(a)) + '" aria-label="App name" autocomplete="off">' +
+        '<button type="submit" class="bb solid">Save</button></form>' +
+        (state.names[a.p] ? srow('s-anamereset', 'Use “' + esc(full.o) + '” again') : '');
+    } else if (s.type === 'aicon') {
+      const a = s.app;
+      const cur = state.glyph[a.p] || '';
+      const keys = Object.keys(GL.G);
+      const tile = (k, inner, text, on) => '<button type="button" class="gtile' + (on ? ' on' : '') + '" data-act="s-glyph" data-g="' + k + '" aria-pressed="' + on + '" aria-label="' + esc(text) + '">' + inner + '<small>' + esc(text) + '</small></button>';
+      const autoKey = GL.find((byPkg[a.p] || a).o || label(a), a.p) || GL.guess(label(a), catFor(a));
+      h += '<h3 class="stitle">Icon for ' + esc(label(a)) + '</h3>' +
+        '<input id="gq" class="gq" type="search" placeholder="Search drawings" autocomplete="off" aria-label="Search drawings">' +
+        '<div class="gridg">' + (tile('', '<span class="bub uic"><span class="rim"></span>' + (autoKey ? glyphSvg(autoKey) : '<b class="glt">' + esc(label(a).charAt(0).toUpperCase()) + '</b>') + '</span>', 'Automatic', !cur) +
+          tile('own', '<span class="bub">' + esc(label(a).charAt(0).toUpperCase()) + '<img src="' + esc(iconUrl(a)) + '" alt="" loading="lazy" onerror="this.remove()"></span>', 'Its own', cur === 'own')) +
+        keys.map((k) => tile(k, '<span class="bub uic"><span class="rim"></span>' + glyphSvg(k) + '</span>', k, cur === k)).join('') +
+        '</div><div class="dempty" id="gnone" hidden>No drawings match.</div>';
+    } else if (s.type === 'pause') {
+      const seen = {};
+      const all = allApps.filter((a) => !seen[a.p] && (seen[a.p] = true));
+      const picked = all.filter((a) => state.pause.apps.indexOf(a.p) >= 0);
+      const rest = all.filter((a) => state.pause.apps.indexOf(a.p) < 0);
+      const soc = rest.filter((a) => ['social', 'games', 'media'].indexOf(catFor(a)) >= 0);
+      const row = (a) => {
+        const on = state.pause.apps.indexOf(a.p) >= 0;
+        return '<button type="button" class="srow" role="switch" aria-checked="' + on + '" data-act="s-pauseapp" data-p="' + esc(a.p) + '">' +
+          '<span class="pvrow">' + bub(a, a.l) + '<span>' + esc(a.l) + '</span></span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></button>';
+      };
+      h += '<h3 class="stitle">Mindful pause</h3><div class="ssub" style="padding:0 2px 12px">Before these apps open, Ticker shows a slow breath and how many times you’ve opened them today. You can still open them, or put the phone down.</div>' +
+        '<div class="srow static"><span>Pause for</span><span class="seg" role="group" aria-label="Pause for">' +
+          [3, 5, 10].map((n) => '<button type="button" data-act="s-pausesecs" data-v="' + n + '" aria-pressed="' + (state.pause.secs === n) + '">' + n + 's</button>').join('') + '</span></div>' +
+        (soc.length ? srow('s-pausesoc', '<span class="stack"><span>Add social, video and games</span><span class="ssub">' + esc(soc.slice(0, 3).map((a) => a.l).join(', ') + (soc.length > 3 ? ' and ' + (soc.length - 3) + ' more' : '')) + '</span></span>', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>') : '') +
+        (picked.length ? '<div class="slabel">PAUSED</div>' + picked.map(row).join('') : '') +
+        '<div class="slabel">ALL APPS</div>' + rest.map(row).join('');
     } else if (s.type === 'rename') {
       const f = state.favs[s.i];
       if (!f) { ui.sheet = null; return; }
@@ -1202,6 +1463,8 @@
             '<button type="button" data-act="s-icons" data-v="' + o[0] + '" aria-pressed="' + (state.icons === o[0]) + '">' + o[1] + '</button>').join('') +
           '</span></div>' +
         srow('s-lockscreen', '<span class="stack"><span>Lock screen</span><span class="ssub">' + (state.lock.on ? 'On · shows over Samsung’s lock' : 'Off') + '</span></span>', '', '<span class="sub">' + svg('M6.5 10.5h11v9.5h-11z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', 18) + '</span>') +
+        srow('s-pause', '<span class="stack"><span>Mindful pause</span><span class="ssub">' + (state.pause.apps.length ? state.pause.apps.length + (state.pause.apps.length === 1 ? ' app' : ' apps') + ' · ' + state.pause.secs + ' second breath' : 'Off. A breath before apps you want to use less') + '</span></span>', '', '<span class="sub">' + svg(I.leaf, 18) + '</span>') +
+        srow('s-hidden', '<span class="stack"><span>Hidden apps</span><span class="ssub">' + (state.hidden.length ? state.hidden.length + ' in Private · All apps › Private' : 'None. Hold an app › Edit › Hide app') + '</span></span>', '', '<span class="sub">' + svg(I.eyeoff, 18) + '</span>') +
         srow('s-edit', 'Edit the wheel', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
         sw('s-tips', 'Gesture tips on the home screen', state.tips) +
         '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you spin, hold and slide</span></span>' +
@@ -1217,7 +1480,7 @@
         srow('s-android', 'Android settings') +
         '<div class="slabel">BACKUP</div>' +
         '<div class="bcard"><div class="bhead"><span class="bico' + (state.backup.last ? ' ok' : '') + '" aria-hidden="true">' + svg(state.backup.last ? I.check : I.cloud, 20, 2.2) + '</span>' +
-          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups, colors, icons and lock screen</span></span></div>' +
+          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups, colors, icons, names, hidden apps and lock screen</span></span></div>' +
           '<div class="bbtns"><button type="button" class="bb solid" data-act="s-backup">Back up now</button><button type="button" class="bb" data-act="s-restore">Restore</button></div></div>' +
         sw('s-auto', 'Daily backup', state.backup.auto, 'Saves once a day and keeps the last 7') +
         '<div class="srow static"><span>Saved to</span><span class="sub">' + ((status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder') + '</span></div>' +
@@ -1234,7 +1497,8 @@
       at: Date.now(),
       state: {
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
-        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock
+        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock,
+        names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause
       }
     });
   }
@@ -1305,7 +1569,9 @@
       case 'petal': runPetal(Number(el.dataset.n)); break;
 
       case 'dclose': closeDrawer(); break;
-      case 'dialg': ui.drawer.g = el.dataset.g; buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); break;
+      case 'dialg': ui.drawer.g = el.dataset.g; buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); if (ui.drawer.g === 'private' && !ui.privOpen) askPrivate(); break;
+      case 'punlock': askPrivate(); break;
+      case 'unhide': setHidden(el.dataset.p, false); break;
       case 'dopen': launch(byKey[k], el); closeDrawer(); break;
       case 'dpick': { const a = byKey[k]; if (a) pickInDrawer(a); break; }
 
@@ -1359,6 +1625,8 @@
         if (key === 'ticker') openSheet({ type: 'settings' }); else { leftAt = Date.now(); call('openSetting', key); }
         break;
       }
+      case 'res-cmd': runCommand(ui.cmds[Number(el.dataset.i) | 0]); break;
+      case 'res-note': { remember(ui.query); const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); closeSearch(); break; }
       case 'res-contact': remember(ui.query); call('openContact', String(el.dataset.id), String(el.dataset.key)); closeSearch(); break;
       case 'res-web': remember(ui.query); call('webSearch', ui.query.trim()); closeSearch(); break;
 
@@ -1451,6 +1719,43 @@
       case 's-lock': call('open', 'lock'); break;
       case 's-info': call('info', ui.sheet.app.p); closeSheet(); break;
       case 's-uninstall': call('uninstall', ui.sheet.app.p); closeSheet(); break;
+      case 's-aname': openSheet({ type: 'aname', app: ui.sheet.app }); break;
+      case 's-anamereset': setName(ui.sheet.app, ''); openSheet({ type: 'info', app: ui.sheet.app }); break;
+      case 's-aicon': openSheet({ type: 'aicon', app: ui.sheet.app }); break;
+      case 's-glyph': {
+        const a = ui.sheet.app;
+        const g = el.dataset.g;
+        if (g) state.glyph[a.p] = g; else delete state.glyph[a.p];
+        save(); buzz('click');
+        renderAll();
+        openSheet({ type: 'info', app: a });
+        break;
+      }
+      case 's-apause': togglePause(ui.sheet.app.p); renderSheet(); break;
+      case 's-ahide': {
+        const a = ui.sheet.app;
+        closeSheet();
+        setHidden(a.p, !isHidden(a.p));
+        break;
+      }
+      case 's-pause': openSheet({ type: 'pause' }); break;
+      case 's-pausesecs': state.pause.secs = Number(el.dataset.v) || 5; save(); buzz('click'); renderSheet(); break;
+      case 's-pauseapp': { const keep = $('sheet').scrollTop; togglePause(el.dataset.p); renderSheet(); $('sheet').scrollTop = keep; break; }
+      case 's-pausesoc': {
+        allApps.forEach((a) => {
+          if (['social', 'games', 'media'].indexOf(catFor(a)) >= 0 && state.pause.apps.indexOf(a.p) < 0 && state.pause.apps.length < 100) state.pause.apps.push(a.p);
+        });
+        save(); buzz('click'); renderSheet();
+        break;
+      }
+      case 's-hidden':
+        closeSheet();
+        if (!state.hidden.length) { toast('Hold an app, tap Edit, then Hide app'); break; }
+        openDrawer('browse', { g: 'private' });
+        askPrivate();
+        break;
+      case 'pause-no': closePause(true); break;
+      case 'pause-go': if (!el.disabled) openPaused(); break;
       case 's-edit': closeSheet(); setEditing(true); break;
       case 's-tips': state.tips = !state.tips; save(); buzz('tick'); renderSheet(); renderTips(); break;
       case 's-haptics': state.haptics = el.dataset.v; save(); buzz('click'); renderSheet(); break;
@@ -1655,6 +1960,14 @@
 
   // Replies and folder names.
   document.addEventListener('submit', (e) => {
+    const an = e.target.closest('.aname');
+    if (an) {
+      e.preventDefault();
+      const a = ui.sheet && ui.sheet.app;
+      $('aname').blur();
+      if (a) { setName(a, $('aname').value); openSheet({ type: 'info', app: a }); } else closeSheet();
+      return;
+    }
     const rn = e.target.closest('.rename');
     if (rn) {
       e.preventDefault();
@@ -1687,6 +2000,7 @@
     if (e.key !== 'Enter') return;
     const q = ui.query.trim();
     if (!q) return;
+    if (ui.cmds && ui.cmds.length) { runCommand(ui.cmds[0]); return; }
     const top = C.search(apps, q, 1)[0];
     const math = C.calc(q);
     const conv = math ? null : C.convert(q);
@@ -1694,6 +2008,19 @@
     if (top) { launch(top, document.querySelector('[data-act="res-app"]')); closeSearch(); }
     else if (math || conv) act('res-copy', { dataset: { v: math ? math.copy : conv.copy } });
     else { call('webSearch', q); closeSearch(); }
+  });
+  document.addEventListener('input', (e) => {
+    if (e.target.id !== 'gq') return;
+    const q = e.target.value.trim().toLowerCase();
+    let any = false;
+    document.querySelectorAll('#sheet .gtile').forEach((t) => {
+      const g = t.dataset.g;
+      const show = q ? !!g && g !== 'own' && g.indexOf(q) >= 0 : true;
+      t.hidden = !show;
+      if (show) any = true;
+    });
+    const none = $('gnone');
+    if (none) none.hidden = any;
   });
   $('qclear').addEventListener('click', (e) => { e.stopPropagation(); ui.query = ''; $('q').value = ''; renderResults(); $('q').focus(); });
   $('dq').addEventListener('input', () => { ui.dq = $('dq').value; renderDrawer(); });
@@ -1741,7 +2068,10 @@
       }
       else if (name === 'launchfail') toast('Couldn’t open that app');
       else if (name === 'perm') refresh();
-      else if (name === 'home') goHome();
+      else if (name === 'home') { closePause(false); goHome(); }
+      else if (name === 'auth:ok') privateResult('ok');
+      else if (name === 'auth:none') privateResult('none');
+      else if (name === 'auth:fail') privateResult('fail');
       else if (name === 'back') goBack();
     },
     restore: function (text) {
@@ -1754,8 +2084,9 @@
       const last = state.backup.last;
       state = C.load(JSON.stringify(Object.assign({}, obj.state, { seeded: true })));
       state.backup.last = last;
-      if (apps.length) C.prune(state, apps);
+      if (allApps.length) C.prune(state, allApps);
       save();
+      syncApps();
       ui.group = state.group;
       closeSheet();
       renderAll();

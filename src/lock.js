@@ -52,7 +52,7 @@
     const list = ask('apps', []);
     apps = Array.isArray(list) ? list : [];
     byPkg = {};
-    apps.forEach((a) => { if (a && a.p && !byPkg[a.p]) byPkg[a.p] = a; });
+    apps.forEach((a) => { if (a && a.p && !byPkg[a.p]) byPkg[a.p] = Object.assign({}, a, { o: a.l, l: state.names[a.p] || a.l }); });
     status = ask('status', {}) || {};
     weather = ask('weather', {}) || {};
     alarm = Number(call('nextAlarm')) || 0;
@@ -100,11 +100,12 @@
     const a = byPkg[p] || { p: p, c: 'app', l: label };
     const l = a.l || label || p;
     const style = ' style="' + lightVars(x, y) + '"';
-    if (state.icons === 'original') {
+    const pick = state.glyph[p];
+    if (state.icons === 'original' || pick === 'own') {
       return '<span class="bub"' + style + ' aria-hidden="true">' + esc(l.charAt(0).toUpperCase()) +
         '<img src="/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png" alt="" onerror="this.remove()"></span>';
     }
-    const key = GL.find(l, a.p);
+    const key = pick && GL.G[pick] ? pick : GL.find(a.o || l, a.p);
     let inner;
     if (key) inner = glyphSvg(key);
     else {
