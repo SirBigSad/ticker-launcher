@@ -13,6 +13,7 @@
   const DOCK_KINDS = ['phone', 'messages', 'browser', 'camera'];
   const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const LETTERS = '#ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
   function defaults() {
     return {
@@ -23,7 +24,9 @@
       filter: 'all',
       accent: ACCENTS[0],
       hint: true,
-      seeded: false
+      seeded: false,
+      haptics: true,
+      backup: { auto: true, last: 0 }
     };
   }
 
@@ -62,6 +65,11 @@
     if (ACCENTS.indexOf(d.accent) >= 0) s.accent = d.accent;
     if (d.hint === false) s.hint = false;
     if (d.seeded === true) s.seeded = true;
+    if (d.haptics === false) s.haptics = false;
+    if (d.backup && typeof d.backup === 'object') {
+      if (d.backup.auto === false) s.backup.auto = false;
+      if (typeof d.backup.last === 'number' && d.backup.last > 0) s.backup.last = d.backup.last;
+    }
     return s;
   }
 
@@ -202,10 +210,73 @@
     return total;
   }
 
+  // Today against the same time of day on the last 7 days: { label: '▲ 12%', dir: 'up' | 'down' | 'flat' }.
+  function trend(today, past) {
+    const vals = (past || []).map(Number).filter((v) => isFinite(v) && v >= 0);
+    const avg = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+    const t = Math.max(0, Number(today) || 0);
+    if (avg < 1) return t < 1 ? { label: '–', dir: 'flat' } : { label: '▲ new', dir: 'up' };
+    const pct = Math.round(((t - avg) / avg) * 100);
+    if (pct === 0) return { label: '0%', dir: 'flat' };
+    return { label: (pct > 0 ? '▲ ' : '▼ ') + Math.min(Math.abs(pct), 999) + '%', dir: pct > 0 ? 'up' : 'down' };
+  }
+
+  // Points for a small line chart, oldest to newest, in a w by h box.
+  function spark(vals, w, h) {
+    const v = (vals || []).map((x) => Math.max(0, Number(x) || 0));
+    if (v.length < 2) return '';
+    const max = Math.max.apply(null, v.concat([1]));
+    const pad = 2;
+    return v.map((x, i) => {
+      const px = Math.round((i * w) / (v.length - 1) * 10) / 10;
+      const py = Math.round((h - pad - (x / max) * (h - pad * 2)) * 10) / 10;
+      return px + ',' + py;
+    }).join(' ');
+  }
+
+  // Adds up several apps' 7-day lists, day by day.
+  function sumSeries(map, skip, field) {
+    const out = [0, 0, 0, 0, 0, 0, 0];
+    Object.keys(map || {}).forEach((p) => {
+      if (p === skip || !map[p] || !Array.isArray(map[p][field])) return;
+      map[p][field].forEach((x, i) => { if (i < 7) out[i] += Math.max(0, Number(x) || 0); });
+    });
+    return out;
+  }
+
+  // How long ago, short: now, 5m, 2h, 3d.
+  function ago(ms, now) {
+    const m = Math.floor(Math.max(0, now - ms) / 60000);
+    if (m < 1) return 'now';
+    if (m < 60) return m + 'm';
+    if (m < 1440) return Math.floor(m / 60) + 'h';
+    return Math.floor(m / 1440) + 'd';
+  }
+
+  function backupLabel(last, now) {
+    if (!last) return 'No backup yet';
+    if (now - last < 120000) return 'Backed up just now';
+    const d = new Date(last);
+    const c = clock(d);
+    const d0 = new Date(last); d0.setHours(0, 0, 0, 0);
+    const n0 = new Date(now); n0.setHours(0, 0, 0, 0);
+    const days = Math.round((n0.getTime() - d0.getTime()) / 86400000);
+    if (days <= 0) return 'Backed up today at ' + c.time + ' ' + c.ampm;
+    if (days === 1) return 'Backed up yesterday at ' + c.time + ' ' + c.ampm;
+    return 'Backed up ' + MONTHS[d.getMonth()] + ' ' + d.getDate();
+  }
+
+  // Which A–Z section an app name goes in.
+  function sectionOf(label) {
+    const ch = String(label || '').trim().charAt(0).toUpperCase();
+    return ch >= 'A' && ch <= 'Z' ? ch : '#';
+  }
+
   const Core = {
-    SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS,
+    SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,
     defaults, load, key, isApp, sortApps, guessGroup, seed, prune,
-    fmtMins, clock, alarm, cycle, nextBox, move, search, sumCounts, sumMins
+    fmtMins, clock, alarm, cycle, nextBox, move, search, sumCounts, sumMins,
+    trend, spark, sumSeries, ago, backupLabel, sectionOf
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = Core;

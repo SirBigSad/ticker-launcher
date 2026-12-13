@@ -125,4 +125,55 @@ test('groups are guessed from app names', () => {
   assert.strictEqual(C.guessGroup('Castaways'), 'projects');
 });
 
+test('trend compares today with the same time on past days', () => {
+  assert.deepStrictEqual(C.trend(0, [0, 0, 0]), { label: '–', dir: 'flat' });
+  assert.deepStrictEqual(C.trend(5, [0, 0, 0.5]), { label: '▲ new', dir: 'up' });
+  assert.deepStrictEqual(C.trend(12, [10, 10, 10, 10, 10, 10, 10]), { label: '▲ 20%', dir: 'up' });
+  assert.deepStrictEqual(C.trend(6, [10, 10]), { label: '▼ 40%', dir: 'down' });
+  assert.deepStrictEqual(C.trend(10, [10]), { label: '0%', dir: 'flat' });
+  assert.strictEqual(C.trend(500, [2, 2]).label, '▲ 999%', 'big jumps are capped');
+});
+
+test('spark draws inside its box', () => {
+  assert.strictEqual(C.spark([1], 40, 20), '');
+  const pts = C.spark([0, 5, 10], 40, 20).split(' ').map((p) => p.split(',').map(Number));
+  assert.deepStrictEqual(pts[0], [0, 18]);
+  assert.deepStrictEqual(pts[2], [40, 2]);
+  pts.forEach(([x, y]) => assert.ok(x >= 0 && x <= 40 && y >= 0 && y <= 20));
+  assert.strictEqual(C.spark([0, 0, 0], 40, 20), '0,18 20,18 40,18');
+});
+
+test('day-by-day totals leave out the launcher', () => {
+  const hist = { a: { c: [1, 2, 3, 4, 5, 6, 7] }, b: { c: [1, 1, 1, 1, 1, 1, 1] }, [C.SELF]: { c: [9, 9, 9, 9, 9, 9, 9] } };
+  assert.deepStrictEqual(C.sumSeries(hist, C.SELF, 'c'), [2, 3, 4, 5, 6, 7, 8]);
+  assert.deepStrictEqual(C.sumSeries({}, C.SELF, 'c'), [0, 0, 0, 0, 0, 0, 0]);
+});
+
+test('notification times and backup labels', () => {
+  const now = new Date(2026, 11, 12, 21, 30).getTime();
+  assert.strictEqual(C.ago(now - 20000, now), 'now');
+  assert.strictEqual(C.ago(now - 5 * 60000, now), '5m');
+  assert.strictEqual(C.ago(now - 3 * 3600000, now), '3h');
+  assert.strictEqual(C.ago(now - 2 * 86400000, now), '2d');
+  assert.strictEqual(C.backupLabel(0, now), 'No backup yet');
+  assert.strictEqual(C.backupLabel(now - 30000, now), 'Backed up just now');
+  assert.strictEqual(C.backupLabel(new Date(2026, 11, 12, 21, 12).getTime(), now), 'Backed up today at 9:12 PM');
+  assert.strictEqual(C.backupLabel(new Date(2026, 11, 11, 8, 5).getTime(), now), 'Backed up yesterday at 8:05 AM');
+  assert.strictEqual(C.backupLabel(new Date(2026, 11, 8, 8, 5).getTime(), now), 'Backed up Dec 8');
+});
+
+test('A to Z sections', () => {
+  assert.strictEqual(C.sectionOf('maps'), 'M');
+  assert.strictEqual(C.sectionOf('7-Eleven'), '#');
+  assert.strictEqual(C.sectionOf('Élan'), '#');
+  assert.strictEqual(C.LETTERS.length, 27);
+});
+
+test('backup settings are kept and checked', () => {
+  const s = C.load(JSON.stringify({ backup: { auto: false, last: 1234 }, haptics: false }));
+  assert.deepStrictEqual(s.backup, { auto: false, last: 1234 });
+  assert.strictEqual(s.haptics, false);
+  assert.deepStrictEqual(C.load(JSON.stringify({ backup: 'x' })).backup, { auto: true, last: 0 });
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));
