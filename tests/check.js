@@ -352,4 +352,45 @@ test('edge groups and group rings', () => {
   assert.strictEqual(C.addRecent(['1', '2', '3', '4', '5', '6'], 'x').length, 6);
 });
 
+const GL = require('../src/glyphs.js');
+
+test('every app on the list has a drawing, and every drawing is plain path data', () => {
+  Object.keys(GL.MAP).forEach((n) => {
+    const v = GL.MAP[n];
+    (Array.isArray(v) ? v : [v]).forEach((k) => assert.ok(GL.G[k], n + ' -> ' + k));
+  });
+  GL.KEYWORDS.forEach((k) => assert.ok(GL.G[k[1]], k[1]));
+  Object.keys(GL.CAT).forEach((c) => assert.ok(GL.G[GL.CAT[c]], c));
+  Object.keys(GL.G).forEach((k) => GL.G[k].forEach((d) => assert.ok(/^[MmLlHhVvCcSsQqTtAaZz0-9 .,\-]*$/.test(d), k)));
+  assert.ok(Object.keys(GL.MAP).length >= 230);
+});
+
+test('apps find their own drawing by name, and twins by maker', () => {
+  assert.strictEqual(GL.find("Domino's"), 'pizza');
+  assert.strictEqual(GL.find('Pokémon GO'), 'footprints');
+  assert.strictEqual(GL.find('  mail sorter '), 'sorter');
+  assert.strictEqual(GL.find('Calendar', 'com.samsung.android.calendar'), 'calendar2');
+  assert.strictEqual(GL.find('Calendar', 'com.google.android.calendar'), 'calendar');
+  assert.strictEqual(GL.find('Clock', 'com.sec.android.app.clockpackage'), 'clock');
+  assert.strictEqual(GL.find('Phone', 'com.samsung.android.dialer'), 'phone');
+  assert.strictEqual(GL.find('Phone', 'com.google.android.dialer'), 'dialpad');
+  assert.strictEqual(GL.find('Some new app'), '');
+});
+
+test('apps not on the list get a guess from their name, then their kind, else nothing', () => {
+  assert.strictEqual(GL.guess('Fifth Third Bank'), 'bank');
+  assert.strictEqual(GL.guess('Block Blast'), '');
+  assert.strictEqual(GL.guess('Zzz', 'games'), 'game');
+  assert.strictEqual(GL.guess('Zzz', 'other'), '');
+});
+
+test('the icon setting and color blending', () => {
+  assert.strictEqual(C.defaults().icons, 'pro');
+  assert.strictEqual(C.load(JSON.stringify({ icons: 'original' })).icons, 'original');
+  assert.strictEqual(C.load(JSON.stringify({ icons: 'weird' })).icons, 'pro');
+  assert.strictEqual(C.mixHex('#000000', '#FFFFFF', 0.5), '#808080');
+  assert.strictEqual(C.mixHex('#08140F', '#FF5A5F', 0), '#08140F');
+  assert.strictEqual(C.rgba('#FF5A5F', 0.5), 'rgba(255,90,95,0.5)');
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

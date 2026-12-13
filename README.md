@@ -69,20 +69,29 @@ January Frost, February Valentine, March Clover, April Showers, May Blossom, Jun
 August Lake, September Harvest, October Pumpkin, November Ember, December Evergreen. Tap a month to preview it.
 Turn the switch off and tap a month to keep it all year. **Seasonal pattern** turns the faint shapes behind the clock on or off.
 
+## App icons
+
+Gear › **App icons**: **Glow Pro** (the default) or **Original**. Glow Pro draws every app as one line drawing
+on a dark disc, in the month's colors, lit from the search button. Each app on the list in `src/glyphs.js` has a drawing
+made for what it does (no brand logos). Apps not on the list show their own one-color icon if they have one
+(Android 13 and up), otherwise a drawing guessed from their name or kind, otherwise their first letter.
+To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
+
 ## Backups
 
-Gear › Backup. **Back up now** saves your wheel, folders, dock, groups and colors to
+Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors and icon choice to
 `Downloads/Ticker`. **Daily backup** (on by default) does it once a day and keeps the last 7.
 After reinstalling, tap **Restore** and pick the newest `ticker-backup-….json` file.
 
 ## How it is put together
 
-- `src/` is the screen: `index.html`, `style.css`, `app.js`, and `core.js` for the logic that doesn't touch the phone.
-- `android/java/MainActivity.java` is the phone side: listing and opening apps, their icons and Android categories,
+- `src/` is the screen: `index.html`, `style.css`, `app.js`, `core.js` for the logic that doesn't touch the phone,
+  and `glyphs.js` for the Glow Pro app icons.
+- `android/java/MainActivity.java` is the phone side: listing and opening apps, their icons (and one-color icons) and Android categories,
   app usage, the inbox and replies, music controls, vibration, contacts, settings pages, the clipboard, and backup files.
 - `android/java/LockService.java` locks the screen for double-tap to lock.
 - `android/java/NotifCounter.java` keeps the waiting notifications per app (in memory only).
-- `tests/check.js` checks the logic in `core.js`.
+- `tests/check.js` checks the logic in `core.js` and the icon list in `glyphs.js`.
 
 Every push builds the APK with GitHub Actions and posts it under Releases. The Inter and Space Grotesk fonts
 (SIL Open Font License) are downloaded and bundled during the build.

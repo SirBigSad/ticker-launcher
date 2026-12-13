@@ -83,6 +83,26 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .bub img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .bub .fgrid { display: grid; grid-template-columns: repeat(2, 18px); gap: 3px; }
 .bub .fgrid img, .bub .fgrid i { position: static; width: 18px; height: 18px; border-radius: 50%; display: block; background: var(--chipb); }
+/* Glow Pro icons: a disc lit from the search button (--lx/--ly/--rd point at it), a rim of light, and a two-tone drawing */
+.bub.uic { background: radial-gradient(circle at var(--lx, 73%) var(--ly, 80%), var(--ulight) 0%, var(--dock) 58%, var(--udark) 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 0 0 1px var(--uedge), 0 6px 16px rgba(0,0,0,.35); color: var(--acctext); }
+.uic .rim { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; opacity: .9;
+  background: conic-gradient(from calc(var(--rd, 143deg) - 75deg), transparent 0deg, var(--acc) 75deg, transparent 150deg, transparent 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1.2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 1.6px), #000 calc(100% - 1.2px)); }
+.uic .gl { position: relative; width: 50%; height: 50%; overflow: visible; fill: none; stroke: var(--acctext); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px var(--glow2)); }
+.uic .gf { fill: var(--acc); fill-opacity: .34; stroke: none; }
+.uic .fb { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.uic:not(.nomono) .fb { visibility: hidden; }
+.uic img.mono { position: absolute; inset: 23%; width: 54%; height: 54%; border-radius: 0; object-fit: contain; filter: drop-shadow(0 0 4px var(--glow2)); }
+.uic .glt { font-family: var(--round); font-weight: 600; font-size: 1em; color: var(--acctext); text-shadow: 0 0 6px var(--glow2); }
+.uic .fgrid { position: relative; grid-template-columns: repeat(2, 16px); gap: 4px; }
+.uic .fgrid .gl.mini { width: 16px; height: 16px; stroke-width: 2.3; filter: none; }
+.uic .fgrid .ml { width: 16px; height: 16px; font: 700 10px/16px var(--round); text-align: center; color: var(--acctext); }
+.uic .fgrid i { width: 16px; height: 16px; background: none; }
+.dock.u { border: 0; background: none; }
+.dock.u .bub { width: 100%; height: 100%; }
 .badge { position: absolute; top: -4px; left: -6px; z-index: 1; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--acc); color: var(--on);
   font: 700 11px/18px 'Inter', sans-serif; text-align: center; border: 2px solid var(--bg); }
 .badge.rm { width: 26px; height: 26px; min-width: 0; padding: 0; border-radius: 13px; background: #3A3D4A; color: var(--text); display: flex; align-items: center; justify-content: center; }

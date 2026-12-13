@@ -4,6 +4,7 @@
   'use strict';
 
   const C = window.Core;
+  const GL = window.Glyphs;
   const BUILD = '__BUILD__';
   const N = window.Native || null;
   const STORE = 'ticker.v1';
@@ -140,19 +141,61 @@
   const typingReply = () => !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('rin'));
   function tidyFavs() { state.favs = C.load(JSON.stringify({ favs: state.favs })).favs; }
 
+  // ---- app icons: Glow Pro (one drawing per app, in the month's colors) or the apps' own --
+  const unified = () => state.icons !== 'original';
+  function glyphSvg(key, cls) {
+    const g = GL.G[key];
+    return '<svg class="' + (cls || 'gl') + '" viewBox="0 0 24 24" aria-hidden="true">' + (g[1] ? '<path class="gf" d="' + g[1] + '"/>' : '') + '<path d="' + g[0] + '"/></svg>';
+  }
+  // Apps on the list get their drawing. Others show their own one-color icon if they have one,
+  // then a drawing guessed from the name or kind of app, then their first letter.
+  function glyphFor(a, l) {
+    return GL.find(byPkg[a.p] ? byPkg[a.p].l : l, a.p);
+  }
+  const monoUrl = (a) => '/mono/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png?c=' + monoColor;
+  function uicon(a, l) {
+    const key = glyphFor(a, l);
+    let inner;
+    if (key) inner = glyphSvg(key);
+    else {
+      const g = GL.guess(l, catFor(a));
+      inner = '<span class="fb">' + (g ? glyphSvg(g) : '<b class="glt">' + esc((l || '?').charAt(0).toUpperCase()) + '</b>') + '</span>' +
+        '<img class="mono" src="' + esc(monoUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.parentNode.classList.add(\'nomono\');this.remove()">';
+    }
+    return '<span class="bub uic" aria-hidden="true"><span class="rim"></span>' + inner + '</span>';
+  }
   function bub(a, l) {
+    if (unified()) return uicon(a, l);
     return '<span class="bub" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
       '<img src="' + esc(iconUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.remove()"></span>';
   }
   function folderBub(f) {
     const kids = f.apps.slice(0, 4);
+    if (unified()) {
+      return '<span class="bub uic" aria-hidden="true"><span class="rim"></span><span class="fgrid">' +
+        kids.map((k) => {
+          const l = label(k);
+          const key = glyphFor(k, l) || GL.guess(l, catFor(k));
+          return key ? glyphSvg(key, 'gl mini') : '<b class="ml">' + esc((l || '?').charAt(0).toUpperCase()) + '</b>';
+        }).join('') + (kids.length < 4 ? new Array(4 - kids.length + 1).join('<i></i>') : '') + '</span></span>';
+    }
     return '<span class="bub" aria-hidden="true"><span class="fgrid">' +
       kids.map((k) => '<img src="' + esc(iconUrl(k)) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">').join('') +
       (kids.length < 4 ? new Array(4 - kids.length + 1).join('<i></i>') : '') + '</span></span>';
   }
+  // Glow Pro icons are lit from the search button: the side facing it is brighter and has a rim of light.
+  function lightVars(x, y) {
+    const dx = geo.cx - x;
+    const dy = geo.cy - y;
+    const len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len;
+    const uy = dy / len;
+    return '--lx:' + Math.round(50 + ux * 38) + '%;--ly:' + Math.round(50 + uy * 38) + '%;--rd:' + Math.round(Math.atan2(ux, -uy) * 180 / Math.PI) + 'deg';
+  }
 
   // ---- monthly colors -----------------------------------------------------------------
   let themeShown = '';
+  let monoColor = 'FFFFFF';
   function applyTheme() {
     const t = ui.preview ? C.THEMES[ui.preview - 1] : C.themeFor(state);
     const key = t.key + (state.theme.pattern ? 'p' : '') + window.innerWidth;
@@ -160,6 +203,15 @@
     [['--bg', t.bg], ['--disc', t.disc], ['--ring', t.ring], ['--dash', t.dash], ['--chip', t.chip], ['--chipb', t.chipb], ['--dock', t.dock],
       ['--muted', t.muted], ['--soft', t.soft], ['--acc', t.acc], ['--acctext', t.acctext], ['--on', t.on], ['--glow', t.glow]]
       .forEach((v) => root.setProperty(v[0], v[1]));
+    root.setProperty('--ulight', C.mixHex(t.dock, t.acc, 0.34));
+    root.setProperty('--udark', C.mixHex(t.bg, t.dock, 0.3));
+    root.setProperty('--uedge', C.rgba(t.chipb, 0.6));
+    root.setProperty('--glow2', C.rgba(t.acc, 0.55));
+    const mc = t.acctext.replace('#', '').toUpperCase();
+    if (mc !== monoColor) {
+      monoColor = mc;
+      if (unified() && themeShown) renderAll();
+    }
     $('tlabel').textContent = t.month + ' · ' + t.name;
     if (key === themeShown) return;
     themeShown = key;
@@ -325,8 +377,8 @@
         h += '<button type="button" class="dock empty" data-act="dockapp" data-i="' + i + '" aria-label="Choose a dock app" style="' + pos + '">' + svg(I.add, 18, 2.2) + '</button>';
       } else {
         const l = label(d);
-        h += '<button type="button" class="dock" data-act="dockapp" data-i="' + i + '" aria-label="' + esc(l) + '" style="' + pos + '">' +
-          esc(l.charAt(0).toUpperCase()) + '<img src="' + esc(iconUrl(d)) + '" alt="" onerror="this.remove()">' +
+        h += '<button type="button" class="dock' + (unified() ? ' u' : '') + '" data-act="dockapp" data-i="' + i + '" aria-label="' + esc(l) + '" style="' + pos + (unified() ? ';' + lightVars(p.x, p.y) : '') + '">' +
+          (unified() ? uicon(d, l) : esc(l.charAt(0).toUpperCase()) + '<img src="' + esc(iconUrl(d)) + '" alt="" onerror="this.remove()">') +
           (ui.editing ? '<span class="badge rm" data-act="rmdock" data-i="' + i + '" role="button" aria-label="Take out of the dock" style="top:-6px;left:-8px">' + svg(I.minus, 12, 3) + '</span>' : '') + '</button>';
       }
     });
@@ -347,6 +399,7 @@
       const p = C.polar(geo, geo.r2, deg);
       el.style.left = (p.x - 42) + 'px';
       el.style.top = (p.y - 28) + 'px';
+      if (unified()) lightVars(p.x, p.y).split(';').forEach((kv) => { const i = kv.indexOf(':'); el.style.setProperty(kv.slice(0, i), kv.slice(i + 1)); });
       el.style.opacity = String(fade);
       el.style.visibility = fade > 0.02 ? 'visible' : 'hidden';
       el.style.pointerEvents = fade > 0.6 ? 'auto' : 'none';
@@ -1104,6 +1157,11 @@
       const t = C.themeFor(state);
       h += '<h3 class="stitle">Launcher settings</h3>' +
         srow('s-colors', '<span class="stack"><span>Colors</span><span class="ssub">' + (state.theme.auto ? 'Changes with the month · ' : 'Kept · ') + t.month + ', ' + t.name + '</span></span>', '', '<span class="sub">' + svg(I.palette, 18) + '</span>') +
+        '<div class="srow static"><span class="stack"><span>App icons</span><span class="ssub">' + (unified() ? 'Glow Pro, in the month’s colors' : 'Each app’s own icon') + '</span></span>' +
+          '<span class="seg" role="group" aria-label="App icons">' +
+          [['pro', 'Glow Pro'], ['original', 'Original']].map((o) =>
+            '<button type="button" data-act="s-icons" data-v="' + o[0] + '" aria-pressed="' + (state.icons === o[0]) + '">' + o[1] + '</button>').join('') +
+          '</span></div>' +
         srow('s-edit', 'Edit the wheel', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
         sw('s-tips', 'Gesture tips on the home screen', state.tips) +
         '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you spin, hold and slide</span></span>' +
@@ -1136,7 +1194,7 @@
       at: Date.now(),
       state: {
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
-        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies
+        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons
       }
     });
   }
@@ -1331,6 +1389,7 @@
       case 's-edit': closeSheet(); setEditing(true); break;
       case 's-tips': state.tips = !state.tips; save(); buzz('tick'); renderSheet(); renderTips(); break;
       case 's-haptics': state.haptics = el.dataset.v; save(); buzz('click'); renderSheet(); break;
+      case 's-icons': state.icons = el.dataset.v === 'original' ? 'original' : 'pro'; save(); buzz('click'); renderAll(); renderSheet(); break;
       case 's-usage': call('open', 'usage'); break;
       case 's-notif': call('open', 'notif'); break;
       case 's-contacts': if (status.contacts) toast('Contacts are already on'); else call('askContacts'); break;

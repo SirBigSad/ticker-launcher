@@ -23,12 +23,16 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.Rect;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
@@ -62,6 +66,7 @@ import android.provider.MediaStore;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import android.util.DisplayMetrics;
 import android.util.LruCache;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -266,6 +271,16 @@ public class MainActivity extends Activity {
                 if (png == null) return notFound();
                 return new WebResourceResponse("image/png", null, new ByteArrayInputStream(png));
             }
+            if (seg.size() == 3 && "mono".equals(seg.get(0))) {
+                String cls = seg.get(2);
+                if (cls.endsWith(".png")) cls = cls.substring(0, cls.length() - 4);
+                int color = 0xFFFFFFFF;
+                String hex = u.getQueryParameter("c");
+                if (hex != null && hex.matches("[0-9a-fA-F]{6}")) color = 0xFF000000 | Integer.parseInt(hex, 16);
+                byte[] png = mono(seg.get(1), cls, color);
+                if (png == null) return notFound();
+                return new WebResourceResponse("image/png", null, new ByteArrayInputStream(png));
+            }
             if (seg.size() == 1 && "art.png".equals(seg.get(0))) {
                 byte[] png = artPng;
                 if (png == null) return notFound();
@@ -323,6 +338,57 @@ public class MainActivity extends Activity {
         b.recycle();
         icons.put(k, png);
         return png;
+    }
+
+    // The app's own one-color icon (the layer Android uses for themed icons), drawn in one color.
+    // Null when the app has none, or before Android 13.
+    private byte[] mono(String pkg, String cls, int color) {
+        if (Build.VERSION.SDK_INT < 33) return null;
+        String k = "m:" + pkg + "/" + cls + "#" + color;
+        byte[] hit = icons.get(k);
+        if (hit != null) return hit.length == 0 ? null : hit;
+        byte[] out = null;
+        try {
+            Drawable d = rawIcon(pkg, cls);
+            if (d instanceof AdaptiveIconDrawable) {
+                Drawable m = ((AdaptiveIconDrawable) d).getMonochrome();
+                if (m != null) {
+                    int size = 108;
+                    int pad = size / 4;   // the layer is half again as big as the part that shows
+                    Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+                    Canvas c = new Canvas(b);
+                    m = m.mutate();
+                    m.setBounds(-pad, -pad, size + pad, size + pad);
+                    m.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                    m.draw(c);
+                    out = toPng(b);
+                    b.recycle();
+                }
+            }
+        } catch (Exception e) {
+            out = null;
+        }
+        icons.put(k, out == null ? new byte[0] : out);
+        return out;
+    }
+
+    // The icon straight from the app's own files, before the phone adds its frame or theme.
+    private Drawable rawIcon(String pkg, String cls) {
+        PackageManager pm = getPackageManager();
+        try {
+            ActivityInfo ai = pm.getActivityInfo(new ComponentName(pkg, cls), 0);
+            int res = ai.getIconResource();
+            if (res != 0) return pm.getResourcesForApplication(ai.applicationInfo).getDrawableForDensity(res, DisplayMetrics.DENSITY_XXXHIGH, null);
+        } catch (Exception e) {
+            // fall back to the app's icon
+        }
+        try {
+            ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+            if (ai.icon != 0) return pm.getResourcesForApplication(ai).getDrawableForDensity(ai.icon, DisplayMetrics.DENSITY_XXXHIGH, null);
+        } catch (Exception e) {
+            // no icon
+        }
+        return null;
     }
 
     private static byte[] toPng(Bitmap b) {
