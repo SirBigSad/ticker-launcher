@@ -20,7 +20,9 @@ import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.content.ComponentName;
 import android.content.ContentUris;
+import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.UriPermission;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -69,6 +71,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.AlarmClock;
 import android.provider.ContactsContract;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
@@ -102,6 +105,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -111,6 +115,10 @@ public class MainActivity extends Activity {
     private static final int BG = 0xFF0B0E11;
     private static final int REQ_RESTORE = 21;
     private static final int REQ_AUTH = 22;
+    private static final int REQ_TREE = 23;
+    private static String hourlyJson = "{}";
+    private static long hourlyAt = 0;
+    private static volatile boolean hourlyBusy = false;
     private CancellationSignal authCancel;
     private static final int KEEP_BACKUPS = 7;
     private WebView web;
@@ -260,6 +268,19 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (code == REQ_AUTH) { send(result == RESULT_OK ? "auth:ok" : "auth:fail"); return; }
+        if (code == REQ_TREE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                Uri tree = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    getSharedPreferences("ticker", MODE_PRIVATE).edit().putString("backupTree", tree.toString()).apply();
+                } catch (Exception e) {
+                    // the folder can't be kept
+                }
+            }
+            send("backupdir");
+            return;
+        }
         if (code != REQ_RESTORE || result != RESULT_OK || data == null || data.getData() == null) return;
         String text = readText(data.getData(), 2 * 1024 * 1024);
         if (text == null) text = "";
@@ -812,7 +833,7 @@ public class MainActivity extends Activity {
             boolean f = "US".equals(country) || "LR".equals(country) || "MM".equals(country);
             String q = String.format(Locale.ROOT,
                 "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code"
-                    + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto%s",
+                    + "&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=1&timezone=auto%s",
                 l.getLatitude(), l.getLongitude(), f ? "&temperature_unit=fahrenheit" : "");
             con = (HttpURLConnection) new URL(q).openConnection();
             con.setConnectTimeout(8000);
@@ -833,6 +854,13 @@ public class MainActivity extends Activity {
             o.put("hi", Math.round(day.getJSONArray("temperature_2m_max").getDouble(0)));
             o.put("lo", Math.round(day.getJSONArray("temperature_2m_min").getDouble(0)));
             o.put("unit", f ? "F" : "C");
+            try {
+                int off = r.optInt("utc_offset_seconds", 0);
+                o.put("rise", localIso(day.getJSONArray("sunrise").getString(0), off));
+                o.put("set", localIso(day.getJSONArray("sunset").getString(0), off));
+            } catch (Exception e) {
+                // no sun times: the screen uses a typical day
+            }
             weatherJson = o.toString();
             weatherAt = System.currentTimeMillis();
             runOnUiThread(() -> send("weather"));
@@ -841,6 +869,115 @@ public class MainActivity extends Activity {
         } finally {
             if (con != null) con.disconnect();
             weatherBusy = false;
+        }
+    }
+
+    /** "2026-12-13T16:52" at a UTC offset, as a time in milliseconds. */
+    private static long localIso(String s, int offsetSeconds) throws Exception {
+        SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US);
+        f.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return f.parse(s).getTime() - offsetSeconds * 1000L;
+    }
+
+    // ---- For now: which apps you open at each hour, from the last two weeks ----------------------
+
+    private void buildHourly() {
+        hourlyBusy = true;
+        new Thread(() -> {
+            try {
+                UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+                long now = System.currentTimeMillis();
+                UsageEvents ev = usm.queryEvents(now - 14L * 86400000L, now);
+                Map<String, int[]> by = new HashMap<>();
+                UsageEvents.Event e = new UsageEvents.Event();
+                Calendar cal = Calendar.getInstance();
+                String self = getPackageName();
+                String last = "";
+                long lastAt = 0;
+                while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e);
+                    if (e.getEventType() != 1) continue;                   // came on screen
+                    String p = e.getPackageName();
+                    long t = e.getTimeStamp();
+                    boolean same = p.equals(last) && t - lastAt < 5 * 60000L; // still the same visit
+                    last = p;
+                    lastAt = t;
+                    if (same || p.equals(self) || p.equals("com.android.systemui") || p.contains("launcher")) continue;
+                    cal.setTimeInMillis(t);
+                    int[] a = by.get(p);
+                    if (a == null) { a = new int[24]; by.put(p, a); }
+                    a[cal.get(Calendar.HOUR_OF_DAY)]++;
+                }
+                JSONObject o = new JSONObject();
+                for (Map.Entry<String, int[]> m : by.entrySet()) {
+                    JSONArray arr = new JSONArray();
+                    for (int v : m.getValue()) arr.put(v);
+                    o.put(m.getKey(), arr);
+                }
+                hourlyJson = o.toString();
+                hourlyAt = System.currentTimeMillis();
+                runOnUiThread(() -> send("hourly"));
+            } catch (Exception ex) {
+                // no usage records
+            } finally {
+                hourlyBusy = false;
+            }
+        }).start();
+    }
+
+    // ---- backups into a folder you pick ----------------------------------------------------------
+
+    private Uri backupTree() {
+        String t = getSharedPreferences("ticker", MODE_PRIVATE).getString("backupTree", "");
+        if (t.isEmpty()) return null;
+        Uri u = Uri.parse(t);
+        for (UriPermission p : getContentResolver().getPersistedUriPermissions()) {
+            if (p.getUri().equals(u) && p.isWritePermission()) return u;
+        }
+        return null;
+    }
+
+    private String treeName(Uri tree) {
+        try (Cursor c = getContentResolver().query(DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),
+                new String[] { DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (Exception e) {
+            // no name
+        }
+        return "your folder";
+    }
+
+    /** Writes the backup into the picked folder and keeps the newest seven there. Empty when it can't. */
+    private String writeToTree(Uri tree, String name, byte[] bytes) {
+        try {
+            ContentResolver cr = getContentResolver();
+            String root = DocumentsContract.getTreeDocumentId(tree);
+            Uri dir = DocumentsContract.buildDocumentUriUsingTree(tree, root);
+            Uri file = DocumentsContract.createDocument(cr, dir, "application/json", name);
+            if (file == null) return "";
+            try (OutputStream o = cr.openOutputStream(file)) {
+                if (o == null) return "";
+                o.write(bytes);
+            }
+            List<String[]> found = new ArrayList<>();
+            Uri kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, root);
+            try (Cursor c = cr.query(kids, new String[] { DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME }, null, null, null)) {
+                while (c != null && c.moveToNext()) {
+                    String n = c.getString(1);
+                    if (n != null && n.startsWith("ticker-backup-")) found.add(new String[] { c.getString(0), n });
+                }
+            }
+            found.sort((a, b) -> b[1].compareTo(a[1]));
+            for (int i = KEEP_BACKUPS; i < found.size(); i++) {
+                try {
+                    DocumentsContract.deleteDocument(cr, DocumentsContract.buildDocumentUriUsingTree(tree, found.get(i)[0]));
+                } catch (Exception e) {
+                    // leave it
+                }
+            }
+            return treeName(tree);
+        } catch (Exception e) {
+            return "";
         }
     }
 
@@ -1138,6 +1275,11 @@ public class MainActivity extends Activity {
     private String writeBackup(String json) {
         String name = "ticker-backup-" + new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.US).format(new Date()) + ".json";
         byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        Uri tree = backupTree();
+        if (tree != null) {
+            String where = writeToTree(tree, name, bytes);
+            if (!where.isEmpty()) return where;
+        }
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 String folder = Environment.DIRECTORY_DOWNLOADS + "/Ticker";
@@ -2016,6 +2158,46 @@ public class MainActivity extends Activity {
         public String backup(String json) {
             if (json == null || json.length() > 1024 * 1024) return "";
             return writeBackup(json);
+        }
+
+        @JavascriptInterface
+        public String hourly() {
+            if (!hasUsage()) return "{}";
+            if (!hourlyBusy && System.currentTimeMillis() - hourlyAt > 30 * 60000L) buildHourly();
+            return hourlyJson;
+        }
+
+        /** The folder you picked for backups, by name, or "" for Downloads. */
+        @JavascriptInterface
+        public String backupFolder() {
+            Uri t = backupTree();
+            return t == null ? "" : treeName(t);
+        }
+
+        @JavascriptInterface
+        public void pickBackupFolder() {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                try {
+                    startActivityForResult(i, REQ_TREE);
+                } catch (Exception e) {
+                    // no folder picker
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void clearBackupFolder() {
+            Uri t = backupTree();
+            if (t != null) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(t, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception e) {
+                    // already gone
+                }
+            }
+            getSharedPreferences("ticker", MODE_PRIVATE).edit().remove("backupTree").apply();
         }
 
         /** Lets you pick a backup file; the screen gets it through T.restore(). */

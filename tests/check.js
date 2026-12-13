@@ -298,11 +298,13 @@ test('search finds settings pages', () => {
 
 test('Orbit settings keep only valid values', () => {
   const d = C.defaults();
-  assert.deepStrictEqual(d.edge, ['pinned', 'mine', 'social', 'media']);
+  assert.deepStrictEqual(d.edge, ['pinned', 'now', 'mine', 'social']);
   assert.deepStrictEqual(d.theme, { auto: true, pattern: true, month: 0 });
   const s = C.load(JSON.stringify({ edge: ['social', 'junk', 'social', 'media', 'tools', 'games'], group: 'nope',
     theme: { auto: false, pattern: false, month: 13 }, tips: false, replies: ['  Hi  ', '', 7], recent: ['a', 'a', ' b ', 3] }));
-  assert.deepStrictEqual(s.edge, ['pinned', 'social', 'media', 'tools']);
+  assert.deepStrictEqual(s.edge, ['pinned', 'now', 'social', 'media'], 'For now joins the edge once');
+  assert.deepStrictEqual(C.load(JSON.stringify({ edge: ['pinned', 'social'], nowEdge: true })).edge, ['pinned', 'social'], 'and stays off if you take it off');
+  assert.strictEqual(C.load(JSON.stringify({ group: 'now' })).group, 'now');
   assert.strictEqual(s.group, 'pinned');
   assert.deepStrictEqual(s.theme, { auto: false, pattern: false, month: 0 });
   assert.strictEqual(s.tips, false);
@@ -451,6 +453,64 @@ test('names, icons, hidden and paused apps keep only valid values', () => {
   const gone = C.prune(Object.assign(C.defaults(), { names: { 'com.gone': 'X', 'com.here': 'Y' }, glyph: { 'com.gone': 'vinyl' }, hidden: ['com.gone', 'com.here'], pause: { apps: ['com.gone'], secs: 5 } }),
     [{ p: 'com.here', c: 'Main', l: 'Here' }]);
   assert.deepStrictEqual([gone.names, gone.glyph, gone.hidden, gone.pause.apps], [{ 'com.here': 'Y' }, {}, ['com.here'], []]);
+});
+
+test('For now ranks apps by this hour, with your own launches counted double', () => {
+  const z = () => new Array(24).fill(0);
+  const hours = { 'com.news': z(), 'com.spotify': z(), 'com.bank': z() };
+  hours['com.news'][7] = 10; hours['com.spotify'][8] = 6; hours['com.bank'][19] = 9;
+  const apps = [{ p: 'com.news', l: 'News' }, { p: 'com.spotify', l: 'Spotify' }, { p: 'com.bank', l: 'Bank' }, { p: C.SELF, l: 'Ticker' }];
+  assert.deepStrictEqual(C.forNow(hours, {}, 7, apps).map((a) => a.l), ['News', 'Spotify']);
+  assert.deepStrictEqual(C.forNow(hours, {}, 19, apps).map((a) => a.l), ['Bank']);
+  let mine = C.logHour({}, 'com.spotify', 7);
+  mine = C.logHour(mine, 'com.spotify', 7);
+  mine = C.logHour(mine, 'com.spotify', 7);
+  mine = C.logHour(mine, 'com.spotify', 7);
+  assert.strictEqual(mine['com.spotify'][7], 4);
+  assert.deepStrictEqual(C.forNow(hours, mine, 7, apps).map((a) => a.l), ['Spotify', 'News'], 'apps opened from Ticker count double');
+  assert.deepStrictEqual(C.forNow({}, {}, 7, apps), []);
+  assert.deepStrictEqual(C.forNow({ 'com.news': [1, 2] }, null, 7, apps), [], 'bad data is ignored');
+});
+
+test('living themes: holidays, birthday, weather and evenings', () => {
+  const day = (y, m, d) => new Date(y, m - 1, d, 12);
+  assert.strictEqual(C.holiday(day(2026, 12, 25)).key, 'xmas');
+  assert.strictEqual(C.holiday(day(2026, 10, 31)).name, 'Halloween');
+  assert.strictEqual(C.holiday(day(2026, 11, 26)).key, 'thanks');
+  assert.strictEqual(C.holiday(day(2027, 11, 25)).key, 'thanks');
+  assert.strictEqual(C.holiday(day(2026, 11, 19)), null);
+  assert.deepStrictEqual(C.easter(2026), [4, 5]);
+  assert.deepStrictEqual(C.easter(2027), [3, 28]);
+  assert.strictEqual(C.holiday(day(2026, 5, 10)).key, 'mom');
+  assert.strictEqual(C.holiday(day(2026, 6, 21)).key, 'dad');
+  assert.strictEqual(C.holiday(day(2026, 12, 13)), null);
+  assert.strictEqual(C.holiday(day(2026, 12, 13), '12-13').key, 'bday');
+  assert.strictEqual(C.holiday(day(2026, 12, 25), '12-25').key, 'bday', 'your birthday wins');
+  const t = C.dressTheme(C.THEMES[6], C.holiday(day(2026, 7, 4)));
+  assert.strictEqual(t.holiday, 'Fourth of July');
+  assert.strictEqual(t.mcol2, '#6E9BFF');
+  assert.strictEqual(t.acc, C.THEMES[6].acc, 'the month keeps its colors');
+  assert.strictEqual(C.sky(63), 'rain');
+  assert.strictEqual(C.sky(81), 'rain');
+  assert.strictEqual(C.sky(73), 'snow');
+  assert.strictEqual(C.sky(95), 'storm');
+  assert.strictEqual(C.sky(3), '');
+  const at = (h, m) => new Date(2026, 11, 13, h, m).getTime();
+  const rise = at(7, 40);
+  const set = at(16, 50);
+  assert.strictEqual(C.dusk(at(12, 0), rise, set), 0);
+  assert.strictEqual(C.dusk(at(16, 30), rise, set), 0);
+  assert.ok(C.dusk(at(17, 0), rise, set) > 0.3 && C.dusk(at(17, 0), rise, set) < 0.7);
+  assert.strictEqual(C.dusk(at(21, 0), rise, set), 1);
+  assert.strictEqual(C.dusk(at(3, 0), rise, set), 1);
+  assert.strictEqual(C.dusk(at(8, 30), rise, set), 0);
+  assert.strictEqual(C.dusk(at(12, 0)), 0, 'no sun times: a typical December day');
+  assert.strictEqual(C.dusk(at(22, 0)), 1);
+  const L = C.load(JSON.stringify({ living: { holidays: false, weather: false, bday: '13-45' }, depth: false }));
+  assert.deepStrictEqual(L.living, { holidays: false, weather: false, evening: true, bday: '' });
+  assert.strictEqual(L.depth, false);
+  assert.strictEqual(C.load(JSON.stringify({ living: { bday: '03-09' } })).living.bday, '03-09');
+  assert.strictEqual(C.defaults().depth, true);
 });
 
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

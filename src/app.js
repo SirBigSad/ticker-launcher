@@ -130,6 +130,15 @@
     apps = allApps.filter((a) => !hid[a.p]);
   }
   const isHidden = (p) => state.hidden.indexOf(p) >= 0;
+  // Ticker's own record of which hour you open each app, for the For now group.
+  const HOURS = 'ticker.hours';
+  function launchLog() {
+    try { return JSON.parse(localStorage.getItem(HOURS) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function logLaunch(p) {
+    try { localStorage.setItem(HOURS, JSON.stringify(C.logHour(launchLog(), p, new Date().getHours()))); } catch (e) { /* storage full */ }
+  }
+  const nowApps = () => C.forNow(hourly, launchLog(), new Date().getHours(), apps, 10);
   const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
   function loadMedia() {
     const m = status.notif ? ask('media', {}) || {} : {};
@@ -139,9 +148,13 @@
     media = m;
     mediaAt = Date.now();
   }
+  let hourly = {};
+  let weatherNow = {};
   function loadLive() {
     status = ask('status', {}) || {};
     usage = status.usage ? ask('usage', {}) || {} : {};
+    hourly = status.usage ? ask('hourly', {}) || {} : {};
+    weatherNow = status.location ? ask('weather', {}) || {} : {};
     notifs = status.notif ? ask('notifs', {}) || {} : {};
     loadMedia();
   }
@@ -217,8 +230,10 @@
   let themeShown = '';
   let monoColor = 'FFFFFF';
   function applyTheme() {
-    const t = ui.preview ? C.THEMES[ui.preview - 1] : C.themeFor(state);
-    const key = t.key + (state.theme.pattern ? 'p' : '') + window.innerWidth;
+    const hol = !ui.preview && state.living.holidays ? C.holiday(new Date(), state.living.bday) : null;
+    const t = ui.preview ? C.THEMES[ui.preview - 1] : C.dressTheme(C.themeFor(state), hol);
+    const key = t.key + (hol ? hol.key : '') + (state.theme.pattern ? 'p' : '') + window.innerWidth;
+    renderLiving(hol);
     const root = document.documentElement.style;
     [['--bg', t.bg], ['--disc', t.disc], ['--ring', t.ring], ['--dash', t.dash], ['--chip', t.chip], ['--chipb', t.chipb], ['--dock', t.dock],
       ['--muted', t.muted], ['--soft', t.soft], ['--acc', t.acc], ['--acctext', t.acctext], ['--on', t.on], ['--glow', t.glow]]
@@ -232,12 +247,84 @@
       monoColor = mc;
       if (unified() && themeShown) renderAll();
     }
-    $('tlabel').textContent = t.month + ' · ' + t.name;
+    $('tlabel').textContent = t.holiday ? t.holiday + ' · ' + t.month : t.month + ' · ' + t.name;
     if (key === themeShown) return;
     themeShown = key;
     $('pattern').innerHTML = state.theme.pattern ? C.pattern(t, window.innerWidth).map((p) =>
       '<svg width="' + p.size + '" height="' + p.size + '" viewBox="0 0 24 24" style="left:' + p.x + 'px;top:' + p.y + 'px;opacity:' + p.op + ';transform:rotate(' + p.rot + 'deg)">' + p.inner + '</svg>').join('') : '';
   }
+
+  // ---- living themes: rain and snow, the evening glow, holiday confetti ---------------------
+  let skyShown = '';
+  function renderLiving(hol) {
+    const L = state.living;
+    const kind = L.weather && !ui.preview ? C.sky(weatherNow.code) : '';
+    if (kind !== skyShown) {
+      skyShown = kind;
+      const n = kind === 'snow' ? 34 : kind ? 46 : 0;
+      let h = '';
+      for (let i = 0; i < n; i++) {
+        const x = (i * 37 + (i % 7) * 11) % 100;
+        const dl = ((i * 0.618) % 1) * (kind === 'snow' ? 9 : 1.6);
+        const du = kind === 'snow' ? 7 + (i % 5) * 1.3 : 0.7 + (i % 4) * 0.18;
+        const sz = kind === 'snow' ? 2 + (i % 3) : 1;
+        h += '<i style="left:' + x + '%;animation-delay:-' + dl.toFixed(2) + 's;animation-duration:' + du.toFixed(2) + 's;--s:' + sz + 'px;--d:' + ((i % 5) - 2) * 6 + 'px"></i>';
+      }
+      $('sky').className = 'sky ' + kind;
+      $('sky').innerHTML = h;
+    }
+    const dk = L.evening && !ui.preview ? C.dusk(Date.now(), weatherNow.rise, weatherNow.set) : 0;
+    $('dusk').style.opacity = String(dk);
+    if (hol && hol.confetti && !ui.preview) {
+      const today = new Date().toDateString();
+      let seen = '';
+      try { seen = localStorage.getItem('ticker.confetti') || ''; } catch (e) { seen = ''; }
+      if (seen !== today && !document.hidden) {
+        try { localStorage.setItem('ticker.confetti', today); } catch (e) { /* fine */ }
+        confetti();
+      }
+    }
+  }
+  function confetti() {
+    const box = $('confetti');
+    const cols = ['var(--acc)', 'var(--acctext)', '#FFFFFF', 'var(--soft)'];
+    let h = '';
+    for (let i = 0; i < 48; i++) {
+      h += '<i style="left:' + ((i * 53) % 100) + '%;background:' + cols[i % 4] + ';animation-delay:' + ((i % 12) * 0.07).toFixed(2) + 's;--r:' + ((i * 47) % 360) + 'deg;--x:' + (((i * 29) % 80) - 40) + 'px"></i>';
+    }
+    box.innerHTML = h;
+    box.hidden = false;
+    setTimeout(() => { box.hidden = true; box.innerHTML = ''; }, 4200);
+  }
+
+  // ---- depth: the pattern and the clock drift a little as you tilt the phone ----------------
+  const tilt = { x: 0, y: 0, tx: 0, ty: 0, bb: null, bg: null, raf: 0 };
+  function onTilt(e) {
+    if (!state.depth || document.hidden || e.beta == null || e.gamma == null) return;
+    if (tilt.bb === null) { tilt.bb = e.beta; tilt.bg = e.gamma; }
+    // The resting angle follows slowly, so only a change in tilt moves things.
+    tilt.bb += (e.beta - tilt.bb) * 0.02;
+    tilt.bg += (e.gamma - tilt.bg) * 0.02;
+    tilt.tx = Math.max(-1, Math.min(1, (e.gamma - tilt.bg) / 18));
+    tilt.ty = Math.max(-1, Math.min(1, (e.beta - tilt.bb) / 18));
+    if (!tilt.raf) tilt.raf = requestAnimationFrame(stepTilt);
+  }
+  function stepTilt() {
+    tilt.raf = 0;
+    tilt.x += (tilt.tx - tilt.x) * 0.16;
+    tilt.y += (tilt.ty - tilt.y) * 0.16;
+    const root = document.documentElement.style;
+    root.setProperty('--tx', tilt.x.toFixed(3));
+    root.setProperty('--ty', tilt.y.toFixed(3));
+    if (Math.abs(tilt.tx - tilt.x) > 0.003 || Math.abs(tilt.ty - tilt.y) > 0.003) tilt.raf = requestAnimationFrame(stepTilt);
+  }
+  function resetTilt() {
+    tilt.x = tilt.y = tilt.tx = tilt.ty = 0;
+    tilt.bb = tilt.bg = null;
+    document.documentElement.style.setProperty('--tx', '0');
+    document.documentElement.style.setProperty('--ty', '0');
+  }
+  window.addEventListener('deviceorientation', onTilt);
 
   // ---- the top: clock, music, tips ----------------------------------------------------
   let lastMinute = '';
@@ -330,6 +417,7 @@
     if (ui.editing || ui.group === 'pinned') {
       return state.favs.map((f, i) => (C.isFolder(f) ? { kind: 'folder', f: f, i: i } : { kind: 'pin', a: f, i: i }));
     }
+    if (ui.group === 'now') return nowApps().map((a) => ({ kind: 'app', a: a }));
     return C.groupApps(apps, state.cats, ui.group, usage).map((a) => ({ kind: 'app', a: a }));
   }
   function edgeChips() {
@@ -347,13 +435,15 @@
       return '<span class="chip on" style="left:' + p.x + 'px;top:' + p.y + 'px">Pinned</span>' +
         '<button type="button" class="chip add" data-act="edge" style="left:' + a.x + 'px;top:' + a.y + 'px">+ Edge groups</button>';
     }
-    const groups = C.edgeGroups(state, C.catCounts(apps, state.cats));
+    const counts = C.catCounts(apps, state.cats);
+    counts.now = nowApps().length;
+    const groups = C.edgeGroups(state, counts);
     if (groups.indexOf(ui.group) < 0) ui.group = 'pinned';
     return groups.map((g, k) => {
       const p = at(C.RING.edge[k]);
       const on = g === ui.group;
       return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-act="grp" data-g="' + g + '" aria-pressed="' + on + '" style="left:' + p.x + 'px;top:' + p.y + 'px">' +
-        (g === 'pinned' ? 'Pinned' : C.CAT_TAG[g]) + '</button>';
+        (g === 'pinned' ? 'Pinned' : g === 'now' ? 'For now' : C.CAT_TAG[g]) + '</button>';
     }).join('');
   }
   function itemHtml(it, idx) {
@@ -579,6 +669,7 @@
   function launch(a, el) {
     if (!a) return;
     if (state.pause.apps.indexOf(a.p) >= 0) { showPause(a, el); return; }
+    logLaunch(a.p);
     const r = rectOf(el);
     leftAt = Date.now();
     if (call('launchFrom', a.p, a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
@@ -951,6 +1042,7 @@
     if (!pz) return;
     closePause(false);
     countOpen(pz.a.p);
+    logLaunch(pz.a.p);
     leftAt = Date.now();
     const r = pz.r;
     if (call('launchFrom', pz.a.p, pz.a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', pz.a.p, pz.a.c) === false) toast('Could not open ' + label(pz.a));
@@ -1405,7 +1497,9 @@
     } else if (s.type === 'edge') {
       const counts = C.catCounts(apps, state.cats);
       const picked = state.edge.filter((g) => g !== 'pinned');
+      const nowN = nowApps().length;
       h += '<h3 class="stitle">Groups on the edge</h3><div class="ssub" style="padding:0 2px 10px">Pinned is always first. Pick up to 3 more.</div>' +
+        srow('s-edgeg', '<span class="stack"><span>For now</span><span class="ssub">' + (nowN ? 'Apps you usually open around this time · ' + nowN + ' now' : status.usage ? 'Learns which apps you open at each time of day' : 'Learns as you open apps. Turn on App usage to start sooner') + '</span></span>', '', picked.indexOf('now') >= 0 ? ok : '', ' data-g="now"') +
         C.CATS.filter((c) => counts[c]).map((c) => srow('s-edgeg', esc(C.CAT_NAME[c]) + ' <span class="ssub">· ' + counts[c] + '</span>', '', picked.indexOf(c) >= 0 ? ok : '', ' data-g="' + c + '"')).join('');
     } else if (s.type === 'lockscreen') {
       const L = state.lock;
@@ -1445,6 +1539,13 @@
       h += '<h3 class="stitle">Colors</h3>' +
         sw('s-tauto', 'Change with the month', state.theme.auto, state.theme.auto ? 'Switches on the 1st. Now: ' + cur.month + ', ' + cur.name : 'Keeping ' + cur.month + ', ' + cur.name + ' all year') +
         sw('s-tpat', 'Seasonal pattern', state.theme.pattern, 'Faint shapes behind the clock') +
+        '<div class="slabel">LIVING THEME</div>' +
+        sw('s-lvhol', 'Holidays and your birthday', state.living.holidays, 'Holiday shapes, and confetti on the big days') +
+        (state.living.holidays ? '<label class="srow static"><span class="stack"><span>Your birthday</span><span class="ssub">' + (state.living.bday ? 'Confetti and a hello that day' : 'Optional') + '</span></span>' +
+          '<input id="bday" class="bday" type="date" value="' + (state.living.bday ? '2000-' + state.living.bday : '') + '" aria-label="Your birthday"></label>' : '') +
+        sw('s-lvsky', 'Rain and snow', state.living.weather, status.location ? 'Falls behind the clock when it is outside' : 'Needs location for the weather') +
+        sw('s-lveve', 'Evening glow', state.living.evening, 'Warmer and dimmer after sunset') +
+        sw('s-depth', 'Depth effect', state.depth, 'The pattern and clock drift a little as you tilt the phone') +
         '<div class="slabel">' + (state.theme.auto ? 'TAP A MONTH TO PREVIEW IT' : 'TAP A MONTH TO KEEP IT') + '</div><div class="months">' +
         C.THEMES.map((t, k) => {
           const on = ui.preview ? ui.preview === k + 1 : cur.key === t.key;
@@ -1483,7 +1584,12 @@
           '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups, colors, icons, names, hidden apps and lock screen</span></span></div>' +
           '<div class="bbtns"><button type="button" class="bb solid" data-act="s-backup">Back up now</button><button type="button" class="bb" data-act="s-restore">Restore</button></div></div>' +
         sw('s-auto', 'Daily backup', state.backup.auto, 'Saves once a day and keeps the last 7') +
-        '<div class="srow static"><span>Saved to</span><span class="sub">' + ((status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder') + '</span></div>' +
+        (() => {
+          const folder = N ? call('backupFolder') : '';
+          const plain = (status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder';
+          return srow('s-bfolder', '<span class="stack"><span>Saved to</span><span class="ssub">' + esc(folder || plain) + '</span></span>', '', '<span class="sub go">' + (folder ? 'Change' : 'Choose folder') + '</span>') +
+            (folder ? srow('s-bclear', 'Save to ' + plain + ' again') : '<div class="snote">Pick a folder on an SD card, or one a cloud app keeps in sync, so backups survive a lost phone.</div>');
+        })() +
         '<div class="sfoot">Ticker Launcher, Orbit · build ' + esc(BUILD) + '</div>';
     }
     $('sheet').innerHTML = h;
@@ -1498,7 +1604,7 @@
       state: {
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
         edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock,
-        names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause
+        names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause, living: state.living, depth: state.depth, nowEdge: true
       }
     });
   }
@@ -1709,6 +1815,10 @@
         break;
       }
       case 's-tpat': state.theme.pattern = !state.theme.pattern; save(); buzz('tick'); applyTheme(); renderSheet(); break;
+      case 's-lvhol': state.living.holidays = !state.living.holidays; save(); buzz('tick'); themeShown = ''; applyTheme(); renderSheet(); break;
+      case 's-lvsky': state.living.weather = !state.living.weather; save(); buzz('tick'); if (state.living.weather && !status.location) call('askPerm', 'location'); applyTheme(); renderSheet(); break;
+      case 's-lveve': state.living.evening = !state.living.evening; save(); buzz('tick'); applyTheme(); renderSheet(); break;
+      case 's-depth': state.depth = !state.depth; save(); buzz('tick'); if (!state.depth) resetTilt(); renderSheet(); break;
       case 's-month': {
         const m = Number(el.dataset.m);
         if (state.theme.auto) ui.preview = ui.preview === m ? 0 : m;
@@ -1757,6 +1867,8 @@
       case 'pause-no': closePause(true); break;
       case 'pause-go': if (!el.disabled) openPaused(); break;
       case 's-edit': closeSheet(); setEditing(true); break;
+      case 's-bfolder': call('pickBackupFolder'); break;
+      case 's-bclear': call('clearBackupFolder'); renderSheet(); toast('Backups go to Downloads again'); break;
       case 's-tips': state.tips = !state.tips; save(); buzz('tick'); renderSheet(); renderTips(); break;
       case 's-haptics': state.haptics = el.dataset.v; save(); buzz('click'); renderSheet(); break;
       case 's-icons': state.icons = el.dataset.v === 'original' ? 'original' : 'pro'; save(); buzz('click'); renderAll(); renderSheet(); break;
@@ -2009,6 +2121,12 @@
     else if (math || conv) act('res-copy', { dataset: { v: math ? math.copy : conv.copy } });
     else { call('webSearch', q); closeSearch(); }
   });
+  document.addEventListener('change', (e) => {
+    if (e.target.id !== 'bday') return;
+    const m = String(e.target.value || '').match(/^\d{4}-(\d{2}-\d{2})$/);
+    state.living.bday = m ? m[1] : '';
+    save(); buzz('click'); themeShown = ''; applyTheme(); renderSheet();
+  });
   document.addEventListener('input', (e) => {
     if (e.target.id !== 'gq') return;
     const q = e.target.value.trim().toLowerCase();
@@ -2069,6 +2187,9 @@
       else if (name === 'launchfail') toast('Couldn’t open that app');
       else if (name === 'perm') refresh();
       else if (name === 'home') { closePause(false); goHome(); }
+      else if (name === 'hourly') { hourly = status.usage ? ask('hourly', {}) || {} : {}; renderWheel(false); }
+      else if (name === 'weather') { weatherNow = ask('weather', {}) || {}; applyTheme(); }
+      else if (name === 'backupdir') { renderSheet(); if (call('backupFolder')) doBackup(true); }
       else if (name === 'auth:ok') privateResult('ok');
       else if (name === 'auth:none') privateResult('none');
       else if (name === 'auth:fail') privateResult('fail');

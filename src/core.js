@@ -29,7 +29,8 @@
       haptics: 'light',
       backup: { auto: true, last: 0 },
       cats: {},
-      edge: ['pinned', 'mine', 'social', 'media'],
+      edge: ['pinned', 'now', 'mine', 'social'],
+      nowEdge: true,
       group: 'pinned',
       theme: { auto: true, pattern: true, month: 0 },
       icons: 'pro',
@@ -38,6 +39,8 @@
       glyph: {},
       hidden: [],
       pause: { apps: [], secs: 5 },
+      living: { holidays: true, weather: true, evening: true, bday: '' },
+      depth: true,
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -122,10 +125,12 @@
       });
     }
     if (Array.isArray(d.edge)) {
-      const e = ['pinned'].concat(d.edge.filter((g, i, arr) => CATS.indexOf(g) >= 0 && arr.indexOf(g) === i)).slice(0, 4);
-      s.edge = e;
+      let picks = d.edge.filter((g, i, arr) => (CATS.indexOf(g) >= 0 || g === 'now') && arr.indexOf(g) === i);
+      // Build 15 added "For now": it goes on the edge once, right after Pinned. After that it is your call.
+      if (d.nowEdge !== true && picks.indexOf('now') < 0) picks = ['now'].concat(picks);
+      s.edge = ['pinned'].concat(picks).slice(0, 4);
     }
-    if (d.group === 'pinned' || CATS.indexOf(d.group) >= 0) s.group = d.group;
+    if (d.group === 'pinned' || d.group === 'now' || CATS.indexOf(d.group) >= 0) s.group = d.group;
     if (d.theme && typeof d.theme === 'object') {
       if (d.theme.auto === false) s.theme.auto = false;
       if (d.theme.pattern === false) s.theme.pattern = false;
@@ -147,6 +152,13 @@
       });
     }
     s.hidden = pkgList(d.hidden, 300);
+    if (d.living && typeof d.living === 'object') {
+      ['holidays', 'weather', 'evening'].forEach((k) => { if (d.living[k] === false) s.living[k] = false; });
+      const b = String(d.living.bday || '');
+      const m = b.match(/^(\d{2})-(\d{2})$/);
+      if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31) s.living.bday = b;
+    }
+    if (d.depth === false) s.depth = false;
     if (d.pause && typeof d.pause === 'object') {
       s.pause = { apps: pkgList(d.pause.apps, 100), secs: [3, 5, 10].indexOf(d.pause.secs) >= 0 ? d.pause.secs : 5 };
     }
@@ -863,6 +875,107 @@
     return apps.filter((a) => catOf(a, cats) === g)
       .sort((a, b) => (u[b.p] || 0) - (u[a.p] || 0) || a.l.localeCompare(b.l, undefined, { sensitivity: 'base' }));
   }
+  // ---- For now: the apps you tend to open around this time of day ------------------------
+  // hours and mine are { pkg: [24 counts] }: Android's record of the last two weeks, and Ticker's own launches (counted double).
+  function forNow(hours, mine, hour, apps, max) {
+    const score = {};
+    const add = (src, w) => Object.keys(src || {}).forEach((p) => {
+      const a = src[p];
+      if (!Array.isArray(a) || a.length !== 24) return;
+      const n = (i) => Math.max(0, Number(a[(i + 24) % 24]) || 0);
+      const v = n(hour) + 0.5 * (n(hour - 1) + n(hour + 1));
+      if (v > 0) score[p] = (score[p] || 0) + v * w;
+    });
+    add(hours, 1);
+    add(mine, 2);
+    const seen = {};
+    return apps.filter((a) => a.p !== SELF && score[a.p] >= 2 && !seen[a.p] && (seen[a.p] = true))
+      .sort((a, b) => score[b.p] - score[a.p] || a.l.localeCompare(b.l, undefined, { sensitivity: 'base' }))
+      .slice(0, max || 10);
+  }
+  // Ticker's own launch log: one more open of p at this hour. Keeps the 200 most used apps.
+  function logHour(log, p, hour) {
+    const out = {};
+    Object.keys(log || {}).forEach((k) => { if (Array.isArray(log[k]) && log[k].length === 24) out[k] = log[k].map((v) => Math.max(0, Number(v) | 0)); });
+    if (!out[p]) out[p] = new Array(24).fill(0);
+    out[p][hour] = Math.min(9999, out[p][hour] + 1);
+    const keys = Object.keys(out);
+    if (keys.length > 200) {
+      const sum = (k) => out[k].reduce((t, v) => t + v, 0);
+      keys.sort((a, b) => sum(b) - sum(a)).slice(200).forEach((k) => { if (k !== p) delete out[k]; });
+    }
+    return out;
+  }
+
+  // ---- living themes: holidays, your birthday, the weather, evenings ----------------------
+  function easter(y) {
+    const a = y % 19;
+    const b = Math.floor(y / 100);
+    const c = y % 100;
+    const h = (19 * a + b - Math.floor(b / 4) - Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3) + 15) % 30;
+    const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return [Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1];
+  }
+  // Today's holiday (US) or your birthday ("MM-DD"), or null.
+  function holiday(date, bday) {
+    const m = date.getMonth() + 1;
+    const d = date.getDate();
+    const wd = date.getDay();
+    const md = m * 100 + d;
+    const H = (key, name, motif, motif2, extra) => Object.assign({ key: key, name: name, motif: motif, motif2: motif2, confetti: false }, extra || {});
+    if (bday && /^\d{2}-\d{2}$/.test(bday) && Number(bday.slice(0, 2)) === m && Number(bday.slice(3)) === d) return H('bday', 'Happy birthday', 'star', 'heart', { confetti: true });
+    if (md === 101) return H('newyear', 'Happy New Year', 'star', 'star', { confetti: true });
+    if (md === 214) return H('valentine', 'Valentine’s Day', 'heart', 'heart');
+    if (md === 317) return H('stpat', 'St. Patrick’s Day', 'clover', 'clover');
+    const e = easter(date.getFullYear());
+    if (m === e[0] && d === e[1]) return H('easter', 'Easter', 'flower', 'flower');
+    if (m === 5 && wd === 0 && d >= 8 && d <= 14) return H('mom', 'Mother’s Day', 'flower', 'heart');
+    if (m === 6 && wd === 0 && d >= 15 && d <= 21) return H('dad', 'Father’s Day', 'sun', 'star');
+    if (md === 704) return H('july4', 'Fourth of July', 'star', 'star', { mcol: '#FF5A5F', mcol2: '#6E9BFF', confetti: true });
+    if (md === 1031) return H('halloween', 'Halloween', 'moon', 'star', { mcol: '#FF8A35', mcol2: '#9B6BFF' });
+    if (m === 11 && wd === 4 && d >= 22 && d <= 28) return H('thanks', 'Thanksgiving', 'maple', 'leaf');
+    if (md === 1224) return H('xmaseve', 'Christmas Eve', 'ornament', 'snow');
+    if (md === 1225) return H('xmas', 'Merry Christmas', 'ornament', 'snow', { confetti: true });
+    if (md === 1231) return H('nye', 'New Year’s Eve', 'star', 'star', { confetti: true });
+    return null;
+  }
+  // The month's colors wearing today's holiday shapes.
+  function dressTheme(t, hol) {
+    if (!hol) return t;
+    return Object.assign({}, t, { motif: hol.motif, motif2: hol.motif2, mcol: hol.mcol || t.mcol, mcol2: hol.mcol2 || t.mcol2 || t.mcol, holiday: hol.name });
+  }
+  // Rain, snow or a storm from the weather code (open-meteo / WMO), or ''.
+  function sky(code) {
+    const c = Number(code);
+    if (c >= 95 && c <= 99) return 'storm';
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 'snow';
+    if ((c >= 51 && c <= 67) || (c >= 80 && c <= 82)) return 'rain';
+    return '';
+  }
+  // How far into the evening it is: 0 in daylight, 1 at night. Fades in from 20 minutes before sunset to 40 after,
+  // and out from 40 minutes before sunrise to 20 after. Without the real times, a typical day for the month.
+  const SUN = [[7.3, 17.2], [7.0, 17.8], [7.2, 19.2], [6.6, 19.7], [6.0, 20.2], [5.8, 20.5], [6.0, 20.4], [6.4, 19.9], [6.9, 19.2], [7.3, 18.4], [6.9, 16.9], [7.2, 16.7]];
+  function dusk(now, rise, set) {
+    const d = new Date(now);
+    const mid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const day = 86400000;
+    const H = 3600000;
+    let r;
+    let s;
+    if (rise > 0 && set > 0 && Math.abs(set - now) < 2 * day) {
+      r = mid + (((rise - mid) % day) + day) % day;
+      s = mid + (((set - mid) % day) + day) % day;
+    } else {
+      const t = SUN[d.getMonth()];
+      r = mid + t[0] * H;
+      s = mid + t[1] * H;
+    }
+    const up = Math.min(1, Math.max(0, (now - (s - H / 3)) / H));
+    const down = Math.min(1, Math.max(0, (r + H / 3 - now) / H));
+    return Math.round(Math.max(up, down) * 100) / 100;
+  }
+
   // Remember a search: newest first, no repeats, six at most.
   function addRecent(list, q) {
     q = String(q || '').trim().slice(0, 60);
@@ -871,7 +984,7 @@
   }
 
   const Core = {
-    command, fuzzy, near,
+    command, fuzzy, near, forNow, logHour, holiday, dressTheme, sky, dusk, easter,
     SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,
     defaults, load, key, isApp, isFolder, uniqueApps, sortApps, guessGroup, seed, prune,
     dayLabel, eventBox, weatherText, fmtBytes, fmtCount,

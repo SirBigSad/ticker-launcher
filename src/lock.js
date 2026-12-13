@@ -70,7 +70,8 @@
 
   // ---- colors: the month's theme, same as the home screen ------------------------------
   function applyTheme() {
-    const t = C.themeFor(state);
+    const hol = state.living.holidays ? C.holiday(new Date(), state.living.bday) : null;
+    const t = C.dressTheme(C.themeFor(state), hol);
     const root = document.documentElement.style;
     [['--bg', t.bg], ['--disc', t.disc], ['--ring', t.ring], ['--dash', t.dash], ['--chip', t.chip], ['--chipb', t.chipb], ['--dock', t.dock],
       ['--muted', t.muted], ['--soft', t.soft], ['--acc', t.acc], ['--acctext', t.acctext], ['--on', t.on], ['--glow', t.glow]]
@@ -80,7 +81,7 @@
     root.setProperty('--uedge', C.rgba(t.chipb, 0.6));
     root.setProperty('--glow2', C.rgba(t.acc, 0.55));
     monoColor = t.acctext.replace('#', '').toUpperCase();
-    $('tlabel').textContent = t.month + ' · ' + t.name;
+    $('tlabel').textContent = t.holiday ? t.holiday + ' · ' + t.month : t.month + ' · ' + t.name;
     $('pattern').innerHTML = state.theme.pattern ? C.pattern(t, window.innerWidth).map((p) =>
       '<svg width="' + p.size + '" height="' + p.size + '" viewBox="0 0 24 24" style="left:' + p.x + 'px;top:' + p.y + 'px;opacity:' + p.op + ';transform:rotate(' + p.rot + 'deg)">' + p.inner + '</svg>').join('') : '';
   }

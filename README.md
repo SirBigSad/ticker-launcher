@@ -38,6 +38,9 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
   Pin or unpin, put it in the dock, move it to a folder, change its group, jump to its notifications, or **Edit**.
 - **Edit** (hold an app › Edit) is where you **rename** it, **change its icon** (pick any drawing, or the app's own icon),
   turn on the **mindful pause** for it, **hide** it, see app info or uninstall. A renamed app is still found by its real name.
+- **For now** (on the edge, after Pinned) fills the ring with the apps you usually open around this time of day.
+  It learns from Android's record of the last two weeks (with App usage on) and from what you open in Ticker.
+  Don't want it? **+ Edge groups** takes it off.
 - **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
 - **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
   Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply
@@ -75,6 +78,15 @@ Gear › **Colors**. With **Change with the month** on, the colors switch on the
 January Frost, February Valentine, March Clover, April Showers, May Blossom, June Sunshine, July Fireworks,
 August Lake, September Harvest, October Pumpkin, November Ember, December Evergreen. Tap a month to preview it.
 Turn the switch off and tap a month to keep it all year. **Seasonal pattern** turns the faint shapes behind the clock on or off.
+
+**Living theme** (same sheet), each with its own switch:
+
+- **Holidays and your birthday:** the shapes behind the clock change for New Year's, Valentine's Day, St. Patrick's Day,
+  Easter, Mother's and Father's Day, the Fourth of July, Halloween, Thanksgiving and Christmas, and the top line says so.
+  Set **Your birthday** for confetti and a hello that day. Big days get confetti once.
+- **Rain and snow** fall behind the clock when it's raining or snowing where you are (needs location for the weather).
+- **Evening glow:** after sunset everything gets a little warmer and dimmer, and it fades back after sunrise.
+- **Depth effect:** the pattern, weather and clock drift a little as you tilt the phone, so the screen feels layered.
 
 ## App icons
 
@@ -122,8 +134,10 @@ replace the PIN pad or the Always On Display, so those stay Samsung's.
 
 ## Backups
 
-Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors, icon choice and lock screen settings to
-`Downloads/Ticker`. **Daily backup** (on by default) does it once a day and keeps the last 7.
+Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors, icons, app names, hidden and paused apps,
+living theme and lock screen settings to `Downloads/Ticker`. **Daily backup** (on by default) does it once a day and keeps the last 7.
+Tap **Saved to › Choose folder** to save them somewhere else instead, such as an SD card or a folder a cloud app keeps in sync,
+so they survive a lost phone. **Save to Downloads › Ticker again** goes back.
 After reinstalling, tap **Restore** and pick the newest `ticker-backup-….json` file.
 
 ## How it is put together
