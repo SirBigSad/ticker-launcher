@@ -24,12 +24,26 @@ Tap the settings button at the top right. Each of these opens the right Android 
 | **App usage and trends** | The TODAY and 7D columns and the screen time box |
 | **Notifications in the list** | The NEW column, the notifications under each app, and the music card. Ticker shows them on your home screen only; it doesn't save or send them anywhere. |
 | **Contacts in search** | Your contacts show up when you search |
+| **Double-tap to lock** | Double-tap an empty spot to lock the phone. Turn on "Ticker double-tap to lock" on the Accessibility page that opens. It only locks the screen; it can't read anything. |
+
+The **next event**, **weather** and **steps** boxes ask for their own permission the first time you tap them
+(calendar, rough location, physical activity). Weather comes from open-meteo.com using your rough location.
+**Mobile data** uses the same App usage access as the TODAY column.
 
 Without them, those spots show a dash.
 
+If Android says a setting is **restricted** (sideloaded apps on Android 13+ and Samsung Auto Blocker):
+Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try again.
+
 ## Using it
 
-- **Tap** an app to open it. **Long-press** an app for its menu: favorites, dock, app info, uninstall.
+- **Tap** an app to open it; it grows out of the spot you tapped. **Long-press** an app for its menu:
+  favorites, folders, dock, app info, uninstall.
+- **Swipe a favorite right** to see its notifications, **left** to put it in the dock.
+- **Folders** sit in your favorites list with a little grid of their apps and their combined time.
+  Tap one to open it in place. Turn on **Tap opens (main app)** in a folder's long-press menu to make it a
+  *cover folder*: then a tap opens its first app and a **swipe** opens the folder.
+- **Box stacks:** a box with dots holds more than one thing. **Swipe it sideways** to flip through them.
 - **Tap a green NEW count** to open that app's notifications under it. Tap one to open it, **swipe it left** to clear it,
   type in the reply box to answer (for apps that allow replies), or **Clear all**.
 - **TODAY** shows time on screen since midnight. Under it, ▲ green means more than usual by this time of day
@@ -40,14 +54,18 @@ Without them, those spots show a dash.
 - **Swipe up** (or tap the blue grid button) for all apps. **Swipe down** for notifications.
   In all apps, **slide your thumb down the A–Z letters** on the right to jump; each letter gives a light tap.
 - **Search** finds apps as you type, then contacts, then the web. Enter opens the top app.
-- **Tap a box** to open what it's about: battery, alarms, notifications, storage.
+- **Tap a box** to open what it's about: battery, alarms, notifications, storage, calendar, health app, data usage.
 - The Home button always brings you back to the top and closes anything open.
 
 ## Editing
 
 Tap the pencil (or **Edit home screen** in settings). While editing:
 
-- Tap a **box** to switch what it shows: battery, next alarm, new notifications, storage, screen time.
+- Tap a **box** to choose what it shows, up to 4 per box: battery, next alarm, new notifications, storage,
+  screen time, next event, weather, steps, mobile data.
+- **New folder** adds an empty folder. A folder's chips take an app out (×), **Add** puts apps in, **Rename** renames it.
+  Long-press an app in your favorites to **Move to** a folder or start a **New folder with this app**.
+  Long-press an app inside a folder to make it the **main app** (the one a cover folder opens).
 - Tap an app's **tag** to move it between Work, Projects and Personal.
 - Use the **arrows** to reorder, the red **minus** to remove, and **Add an app** to pick from all your apps.
 - Tap a **dock** button to choose a different app for it.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_label">Ticker double-tap to lock</string>
+    <string name="lock_desc">Lets Ticker lock your screen when you double-tap an empty spot on the home screen. Ticker does not read your screen or what you type.</string>
+</resources>

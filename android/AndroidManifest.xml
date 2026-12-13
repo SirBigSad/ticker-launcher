@@ -16,6 +16,14 @@
     <uses-permission android:name="android.permission.VIBRATE"/>
     <!-- Tapping the clock or alarm box opens your alarms -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+    <!-- NEXT EVENT box: only after you allow it -->
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <!-- WEATHER box: rough location only, after you allow it -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <!-- WEATHER box: gets the forecast from open-meteo.com -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- STEPS box: only after you allow it -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
 
     <application
         android:label="Ticker"
@@ -52,6 +60,17 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService"/>
             </intent-filter>
+        </service>
+
+        <service
+            android:name=".LockService"
+            android:exported="true"
+            android:label="@string/lock_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService"/>
+            </intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/lock_service"/>
         </service>
     </application>
 </manifest>

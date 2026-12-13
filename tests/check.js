@@ -28,14 +28,14 @@ test('saved settings keep only valid values', () => {
   const s = C.load(JSON.stringify({
     favs: [{ p: 'a', c: 'a.Main', g: 'work' }, { p: 'a', c: 'a.Main', g: 'personal' }, { p: '', c: 'x' }, { p: 'b', c: 'b.Main', g: 'nope' }],
     dock: [{ p: 'd', c: 'd.Main' }, 'junk'],
-    boxes: ['battery', 'bogus', 'new'],
+    boxes: ['battery', 'bogus', ['new', 'new', 'steps']],
     filter: 'personal',
     accent: '#ff0000',
     hint: false
   }));
   assert.deepStrictEqual(s.favs, [{ p: 'a', c: 'a.Main', g: 'work' }, { p: 'b', c: 'b.Main', g: 'projects' }]);
   assert.deepStrictEqual(s.dock, [{ p: 'd', c: 'd.Main' }, null, null, null]);
-  assert.deepStrictEqual(s.boxes, ['battery', 'alarm', 'new']);
+  assert.deepStrictEqual(s.boxes, [['battery'], ['alarm'], ['new', 'steps']], 'old single boxes become stacks');
   assert.strictEqual(s.filter, 'personal');
   assert.strictEqual(s.accent, C.ACCENTS[0]);
   assert.strictEqual(s.hint, false);
@@ -98,9 +98,9 @@ test('next alarm says which day', () => {
 test('cycling and moving', () => {
   assert.strictEqual(C.cycle(C.GROUPS, 'work'), 'projects');
   assert.strictEqual(C.cycle(C.GROUPS, 'personal'), 'work');
-  assert.strictEqual(C.cycle(C.BOXES, 'screen'), 'battery');
+  assert.strictEqual(C.cycle(C.BOXES, 'data'), 'battery');
   assert.strictEqual(C.nextBox(['battery', 'alarm', 'new'], 1), 'storage', 'skips kinds already shown');
-  assert.strictEqual(C.nextBox(['battery', 'screen', 'new'], 1), 'alarm', 'wraps around');
+  assert.strictEqual(C.nextBox(['battery', 'data', 'new'], 1), 'alarm', 'wraps around');
   assert.deepStrictEqual(C.move([1, 2, 3], 0, 1), [2, 1, 3]);
   assert.deepStrictEqual(C.move([1, 2, 3], 0, -1), [1, 2, 3]);
   assert.deepStrictEqual(C.move([1, 2, 3], 2, 1), [1, 2, 3]);
@@ -177,6 +177,57 @@ test('backup settings are kept and checked', () => {
   assert.strictEqual(C.load(JSON.stringify({ haptics: 'strong' })).haptics, 'strong');
   assert.strictEqual(C.load(JSON.stringify({ haptics: 'loud' })).haptics, 'light');
   assert.deepStrictEqual(C.load(JSON.stringify({ backup: 'x' })).backup, { auto: true, last: 0 });
+});
+
+test('folders are kept, cleaned and pruned', () => {
+  const s = C.load(JSON.stringify({ favs: [
+    { id: 'f1', name: '  Truck tools  ', g: 'work', apps: [{ p: 'a', c: 'a.M' }, { p: 'a', c: 'a.M' }, { p: '', c: 'x' }] },
+    { id: 'f1', name: 'dupe', apps: [] },
+    { id: 'f2', name: '', g: 'nope', apps: [] },
+    { p: 'b', c: 'b.M', g: 'personal' }
+  ] }));
+  assert.deepStrictEqual(s.favs, [
+    { id: 'f1', name: 'Truck tools', g: 'work', apps: [{ p: 'a', c: 'a.M' }], cover: false },
+    { id: 'f2', name: 'Folder', g: 'projects', apps: [], cover: false },
+    { p: 'b', c: 'b.M', g: 'personal' }
+  ]);
+  const st = C.defaults();
+  st.favs = [{ id: 'f', name: 'F', g: 'work', apps: [{ p: 'gone.app', c: 'x' }, { p: 'com.sirbigsad.crmoffline', c: 'old' }] }];
+  C.prune(st, apps);
+  assert.deepStrictEqual(st.favs[0].apps, [{ p: 'com.sirbigsad.crmoffline', c: 'com.sirbigsad.crmoffline.MainActivity' }]);
+  assert.strictEqual(C.isFolder(st.favs[0]), true);
+  assert.strictEqual(C.isFolder({ p: 'a', c: 'b' }), false);
+  assert.strictEqual(C.load(JSON.stringify({ favs: [{ id: 'x', name: 'X', apps: [], cover: true }] })).favs[0].cover, true);
+});
+
+test('new box kinds are allowed', () => {
+  assert.deepStrictEqual(C.load(JSON.stringify({ boxes: ['event', 'weather', 'data'] })).boxes, [['event'], ['weather'], ['data']]);
+  const st = C.load(JSON.stringify({ boxes: [['battery', 'weather', 'steps', 'data', 'event'], ['alarm'], ['new']], boxPos: [9, 0, -2] }));
+  assert.deepStrictEqual(st.boxes[0], ['battery', 'weather', 'steps', 'data'], 'a stack holds up to 4');
+  assert.deepStrictEqual(st.boxPos, [3, 0, 0]);
+  assert.deepStrictEqual(C.toggleStack(['battery'], 'weather'), ['battery', 'weather']);
+  assert.deepStrictEqual(C.toggleStack(['battery', 'weather'], 'battery'), ['weather']);
+  assert.deepStrictEqual(C.toggleStack(['battery'], 'battery'), ['battery'], 'never empty');
+  assert.deepStrictEqual(C.toggleStack(['a', 'b', 'c', 'd'], 'e'), ['a', 'b', 'c', 'd'], 'full');
+  assert.strictEqual(C.nextBox(['battery', 'alarm', 'new'], 2), 'storage');
+});
+
+test('calendar, weather, data and step boxes read well', () => {
+  const now = new Date(2026, 11, 12, 21, 30).getTime();
+  assert.deepStrictEqual(C.eventBox({ title: 'Dentist', begin: new Date(2026, 11, 14, 14, 30).getTime(), allDay: false }, now), { val: '2:30', unit: 'PM', ft: 'Monday · Dentist' });
+  assert.deepStrictEqual(C.eventBox({ title: 'Call', begin: new Date(2026, 11, 12, 22, 0).getTime(), allDay: false }, now), { val: '10:00', unit: 'PM', ft: 'Call' });
+  assert.deepStrictEqual(C.eventBox({ title: 'Meeting', begin: now - 60000, allDay: false }, now), { val: 'Now', unit: '', ft: 'Meeting' });
+  assert.deepStrictEqual(C.eventBox({ title: 'Holiday', begin: Date.UTC(2026, 11, 13), allDay: true }, now), { val: 'All day', unit: '', ft: 'Tomorrow · Holiday' });
+  assert.strictEqual(C.eventBox({}, now), null);
+  assert.strictEqual(C.weatherText(3), 'Cloudy');
+  assert.strictEqual(C.weatherText(63), 'Rain');
+  assert.strictEqual(C.weatherText(999), 'Storms');
+  assert.deepStrictEqual(C.fmtBytes(512 * 1024), { v: '512', u: 'KB' });
+  assert.deepStrictEqual(C.fmtBytes(5.25 * 1048576), { v: '5.3', u: 'MB' });
+  assert.deepStrictEqual(C.fmtBytes(340 * 1048576), { v: '340', u: 'MB' });
+  assert.deepStrictEqual(C.fmtBytes(1.24 * 1073741824), { v: '1.2', u: 'GB' });
+  assert.strictEqual(C.fmtCount(6412), '6,412');
+  assert.strictEqual(C.fmtCount(1234567), '1,234,567');
 });
 
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

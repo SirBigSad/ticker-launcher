@@ -44,6 +44,10 @@
     prev: 'M18 6v12l-9-6z M6 6h2v12H6z',
     next: 'M6 6v12l9-6z M16 6h2v12h-2z',
     play: 'M8 5v14l11-7z',
+    folder: 'M3 7h6l2 2h10v10H3z',
+    chev: 'M9 6l6 6-6 6',
+    dock: 'M3 15h18v5H3z M8 4h8v8H8z',
+    bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z M10 21h4',
     pause: 'M7 5h4v14H7z M13 5h4v14h-4z'
   };
   const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c) + '.png';
@@ -80,6 +84,8 @@
   let mediaAt = 0;
   let mediaPending = null;   // what we just asked the player to do, until it catches up
   let mediaHidden = null;    // { key, paused } after the card is swiped away
+  let extras = {};           // next event, weather, steps, mobile data (only what the boxes show)
+  let leftAt = 0;            // when we last opened an app, for the coming-back animation
 
   function loadApps() {
     const list = ask('apps', []);
@@ -112,17 +118,40 @@
     media = m;
     mediaAt = Date.now();
   }
+  function loadExtras() {
+    const want = {};
+    state.boxes.forEach((stack) => stack.forEach((k) => { want[k] = true; }));
+    extras = {
+      event: want.event && status.calendar ? ask('nextEvent', {}) || {} : {},
+      weather: want.weather && status.location ? ask('weather', {}) || {} : {},
+      steps: want.steps ? ask('steps', {}) || {} : {},
+      data: want.data && status.usage ? ask('dataUse', {}) || {} : {}
+    };
+  }
   function loadLive() {
     status = ask('status', {}) || {};
     usage = status.usage ? ask('usage', {}) : {};
     notifs = status.notif ? ask('notifs', {}) : {};
     loadHist(false);
     loadMedia();
+    loadExtras();
   }
   const label = (x) => (byKey[C.key(x)] || byPkg[x.p] || { l: x.p }).l;
 
   // ---- what is on screen -------------------------------------------------------------
-  const ui = { editing: false, drawer: null, sheet: null, query: '', dq: '', open: null, openList: [] };
+  const ui = { editing: false, drawer: null, sheet: null, query: '', dq: '', open: null, openList: [], folder: null, lockHinted: false };
+  const BOX_INFO = {
+    battery: ['Battery', 'Charge level'],
+    alarm: ['Next alarm', 'Your next alarm'],
+    new: ['New notifications', 'Waiting across all apps'],
+    storage: ['Storage', 'How full the phone is'],
+    screen: ['Screen time', 'Today, against your usual'],
+    event: ['Next event', 'From your calendar'],
+    weather: ['Weather', 'Where you are now'],
+    steps: ['Steps', 'Counted by the phone today'],
+    data: ['Mobile data', 'Used today and this month']
+  };
+  function tidyFavs() { state.favs = C.load(JSON.stringify({ favs: state.favs })).favs; }
 
   function iconHtml(a, l) {
     return '<span class="ic" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
@@ -186,6 +215,31 @@
       const has = typeof u === 'number' && u >= 0;
       return { lb: 'STORAGE', val: has ? u + '%' : '–', bar: has ? u : null, blue: true };
     }
+    if (kind === 'event') {
+      if (!status.calendar) return { lb: 'NEXT EVENT', val: '–', ft: 'Tap to allow' };
+      const ev = C.eventBox(extras.event, Date.now());
+      return ev ? { lb: 'NEXT EVENT', val: ev.val, unit: ev.unit, ft: ev.ft.replace(/^Tomorrow · /, 'Tmrw · ') } : { lb: 'NEXT EVENT', val: '–', ft: 'Nothing this week' };
+    }
+    if (kind === 'weather') {
+      if (!status.location) return { lb: 'WEATHER', val: '–', ft: 'Tap to allow' };
+      const w = extras.weather || {};
+      if (typeof w.temp !== 'number') return { lb: 'WEATHER', val: '…', ft: 'Getting weather' };
+      return { lb: 'WEATHER', val: w.temp + '°', unit: w.unit || '', ft: w.hi + '/' + w.lo + '° ' + C.weatherText(w.code) };
+    }
+    if (kind === 'steps') {
+      const st = extras.steps || {};
+      if (st.why === 'perm') return { lb: 'STEPS', val: '–', ft: 'Tap to allow' };
+      if (st.why === 'none') return { lb: 'STEPS', val: '–', ft: 'No step sensor' };
+      return { lb: 'STEPS', val: C.fmtCount(st.n || 0), ft: 'today' };
+    }
+    if (kind === 'data') {
+      if (!status.usage) return { lb: 'MOBILE DATA', val: '–', ft: 'Needs access' };
+      const d = extras.data || {};
+      if (typeof d.today !== 'number') return { lb: 'MOBILE DATA', val: '–', ft: 'Not available' };
+      const t = C.fmtBytes(d.today);
+      const mo = C.fmtBytes(d.month);
+      return { lb: 'MOBILE DATA', val: t.v, unit: t.u, ft: 'Month ' + mo.v + ' ' + mo.u };
+    }
     if (kind === 'screen') {
       if (!status.usage) return { lb: 'SCREEN TIME', val: '–', ft: 'Needs access' };
       const total = C.sumMins(usage, C.SELF);
@@ -196,52 +250,123 @@
     return { lb: '', val: '' };
   }
 
-  function renderTiles() {
-    $('tiles').innerHTML = state.boxes.map((k, i) => {
-      const b = boxData(k);
-      let foot;
-      if (b.spark) {
-        foot = '<span class="bspark"><span class="tp ' + b.spark.dir + '">' + esc(b.spark.label) + '</span>' +
-          '<svg class="spark ' + b.spark.dir + '" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><polyline points="' + b.spark.pts + '"/></svg></span>';
-      } else if (b.bar != null) {
-        foot = '<span class="bar"><i><b class="' + (b.blue ? 'blue' : '') + '" style="width:' + Math.max(0, Math.min(100, b.bar)) + '%"></b></i></span>';
-      } else {
-        foot = '<span class="ft' + (b.up ? ' up' : '') + '">' + esc(b.ft || '') + '</span>';
-      }
-      const extra = b.spark ? ', ' + b.spark.label.replace('▲', 'up').replace('▼', 'down') + ' against usual' : b.ft ? ', ' + b.ft : '';
-      const aria = ui.editing ? 'Change the ' + b.lb.toLowerCase() + ' box' : b.lb.toLowerCase() + ' ' + b.val + (b.unit ? ' ' + b.unit : '') + extra;
-      return '<button type="button" class="box' + (ui.editing ? ' edit' : '') + '" data-act="box" data-i="' + i + '" aria-label="' + esc(aria) + '">' +
-        '<span class="lb">' + esc(b.lb) + '</span>' +
-        '<span class="val">' + esc(b.val) + (b.unit ? '<span class="unit">' + esc(b.unit) + '</span>' : '') + '</span>' + foot +
-      '</button>';
-    }).join('');
+  function boxInner(b) {
+    let foot;
+    if (b.spark) {
+      foot = '<span class="bspark"><span class="tp ' + b.spark.dir + '">' + esc(b.spark.label) + '</span>' +
+        '<svg class="spark ' + b.spark.dir + '" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><polyline points="' + b.spark.pts + '"/></svg></span>';
+    } else if (b.bar != null) {
+      foot = '<span class="bar"><i><b class="' + (b.blue ? 'blue' : '') + '" style="width:' + Math.max(0, Math.min(100, b.bar)) + '%"></b></i></span>';
+    } else {
+      foot = '<span class="ft' + (b.up ? ' up' : '') + '">' + esc(b.ft || '') + '</span>';
+    }
+    return '<span class="lb">' + esc(b.lb) + '</span>' +
+      '<span class="val' + ((String(b.val) + (b.unit || '')).length > 6 ? ' sm' : '') + '">' + esc(b.val) + (b.unit ? '<span class="unit">' + esc(b.unit) + '</span>' : '') + '</span>' + foot;
   }
 
-  function favRow(f, i) {
-    const l = label(f);
-    const tr = status.usage ? trendFor(f.p) : null;
-    const n = Math.max(0, Number(notifs[f.p]) | 0);
-    const isOpen = ui.open === f.p;
+  // Each box is a stack of up to 4 kinds; swipe a box sideways to flip through them.
+  function renderTiles(slide) {
+    $('tiles').innerHTML = state.boxes.map((stack, i) => {
+      const pos = Math.min(state.boxPos[i] || 0, stack.length - 1);
+      const b = boxData(stack[pos]);
+      const extra = b.spark ? ', ' + b.spark.label.replace('▲', 'up').replace('▼', 'down') + ' against usual' : b.ft ? ', ' + b.ft : '';
+      const aria = ui.editing ? 'Choose what box ' + (i + 1) + ' shows' :
+        b.lb.toLowerCase() + ' ' + b.val + (b.unit ? ' ' + b.unit : '') + extra + (stack.length > 1 ? '. ' + (pos + 1) + ' of ' + stack.length + ', swipe for more' : '');
+      const dots = stack.length > 1 ? '<span class="bdots" aria-hidden="true">' + stack.map((k, j) => '<i' + (j === pos ? ' class="on"' : '') + '></i>').join('') + '</span>' : '';
+      const anim = slide && slide.i === i ? ' from-' + slide.dir : '';
+      return '<button type="button" class="box' + (ui.editing ? ' edit' : '') + (stack.length > 1 ? ' stack' : '') + '" data-act="box" data-i="' + i + '" aria-label="' + esc(aria) + '">' +
+        '<span class="bin' + anim + '">' + boxInner(b) + '</span>' + dots + '</button>';
+    }).join('');
+  }
+  function flipBox(i, dir) {
+    const stack = state.boxes[i];
+    if (!stack || stack.length < 2) return;
+    state.boxPos[i] = ((state.boxPos[i] || 0) + (dir === 'l' ? 1 : -1) + stack.length) % stack.length;
+    save();
+    buzz('tick');
+    renderTiles({ i: i, dir: dir === 'l' ? 'r' : 'l' });
+  }
+
+  const UNDER = '<div class="rbg" aria-hidden="true"><span class="rbl">' + svg(I.bell, 18, 2) + 'Notifications</span>' +
+    '<span class="rbr">Dock' + svg(I.dock, 18, 2) + '</span></div>';
+
+  function trendHtml(tr, mins) {
+    return (tr ? '<svg class="spark ' + tr.dir + '" width="40" height="20" viewBox="0 0 40 20" aria-hidden="true"><polyline points="' + tr.pts + '"/></svg>' : '<span class="spark"></span>') +
+      '<span class="tcol"><span class="tv' + (tr ? '' : ' off') + '">' + (tr ? C.fmtMins(mins) : '–') + '</span>' +
+      (tr ? '<span class="tp ' + tr.dir + '">' + esc(tr.label) + '</span>' : '') + '</span>';
+  }
+
+  // One app in the favorites (or inside a folder). launchAttrs say how a tap opens it.
+  function appRow(a, launchAttrs, lpKind, tag) {
+    const l = label(a);
+    const tr = status.usage ? trendFor(a.p) : null;
+    const n = Math.max(0, Number(notifs[a.p]) | 0);
+    const isOpen = ui.open === a.p;
     let pill;
     if (!status.notif) pill = '<span class="npill">–</span>';
     else if (n > 0) {
-      pill = '<button type="button" class="npill on' + (isOpen ? ' ring' : '') + '" data-act="nexp" data-p="' + esc(f.p) + '" aria-expanded="' + isOpen + '" aria-label="' +
+      pill = '<button type="button" class="npill on' + (isOpen ? ' ring' : '') + '" data-act="nexp" data-p="' + esc(a.p) + '" aria-expanded="' + isOpen + '" aria-label="' +
         esc((isOpen ? 'Hide ' : 'Show ') + n + ' new from ' + l) + '">' + n + '</button>';
     } else pill = '<span class="npill">0</span>';
-    let h = '<div class="frow">' +
+    let h = '<div class="frow" data-sp="' + esc(a.p) + '" data-sc="' + esc(a.c) + '">' + UNDER +
       '<div class="fline">' +
-        '<button type="button" class="fmain" data-act="fav" data-i="' + i + '" data-lp="fav">' + iconHtml(f, l) +
-          '<span class="nm"><span class="name">' + esc(l) + '</span><span class="tag">' + C.GROUP_TAG[f.g] + '</span></span>' +
-          (tr ? '<svg class="spark ' + tr.dir + '" width="40" height="20" viewBox="0 0 40 20" aria-hidden="true"><polyline points="' + tr.pts + '"/></svg>' : '<span class="spark"></span>') +
-          '<span class="tcol"><span class="tv' + (tr ? '' : ' off') + '">' + (tr ? C.fmtMins(usage[f.p] || 0) : '–') + '</span>' +
-            (tr ? '<span class="tp ' + tr.dir + '">' + esc(tr.label) + '</span>' : '') + '</span>' +
+        '<button type="button" class="fmain" ' + launchAttrs + ' data-lp="' + lpKind + '">' + iconHtml(a, l) +
+          '<span class="nm"><span class="name">' + esc(l) + '</span>' + (tag ? '<span class="tag">' + tag + '</span>' : '') + '</span>' +
+          trendHtml(tr, usage[a.p] || 0) +
         '</button>' + pill +
       '</div>';
-    if (isOpen) h += expandedHtml(f, l, i);
+    if (isOpen) h += expandedHtml(a, l, launchAttrs);
     return h + '</div>';
   }
 
-  function expandedHtml(f, l, i) {
+  function folderIcon(f) {
+    if (f.cover && f.apps.length) {
+      const m = f.apps[0];
+      return '<span class="ic fcov" aria-hidden="true">' + esc(label(m).charAt(0).toUpperCase()) +
+        '<img src="' + esc(iconUrl(m)) + '" alt="" loading="lazy" onerror="this.remove()"><span class="fbadge">' + svg(I.folder, 11, 2.4) + '</span></span>';
+    }
+    const kids = f.apps.slice(0, 4);
+    if (!kids.length) return '<span class="ic fic empty" aria-hidden="true">' + svg(I.folder, 20) + '</span>';
+    return '<span class="ic fic" aria-hidden="true">' + kids.map((k) =>
+      '<img src="' + esc(iconUrl(k)) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">').join('') + '</span>';
+  }
+
+  // A folder: tap opens it in place (or opens its main app, if it has one; then swipe the row to open it).
+  function folderRow(f, i) {
+    const open = ui.folder === f.id;
+    const cover = f.cover && f.apps.length > 0;
+    let mins = 0;
+    let n = 0;
+    const past = [0, 0, 0, 0, 0, 0, 0];
+    f.apps.forEach((k) => {
+      mins += usage[k.p] || 0;
+      n += Math.max(0, Number(notifs[k.p]) | 0);
+      const h = hist[k.p];
+      if (h && Array.isArray(h.c)) h.c.forEach((x, d) => { if (d < 7) past[d] += Math.max(0, Number(x) || 0); });
+    });
+    let tr = null;
+    if (status.usage) {
+      const t = C.trend(mins, past);
+      tr = { label: t.label, dir: t.dir, pts: C.spark(past.concat([mins]), 40, 20) };
+    }
+    const pill = !status.notif ? '<span class="npill">–</span>' : '<span class="npill' + (n > 0 ? ' on' : '') + '">' + n + '</span>';
+    const act = cover ? 'data-act="fcover" data-i="' + i + '"' : 'data-act="fold" data-i="' + i + '" aria-expanded="' + open + '"';
+    const aria = f.name + ', folder with ' + f.apps.length + (f.apps.length === 1 ? ' app' : ' apps') + (cover ? '. Tap opens ' + label(f.apps[0]) + '; swipe to open the folder' : '');
+    let h = '<div class="frow folder' + (open ? ' open' : '') + '" data-fid="' + esc(f.id) + '"><div class="fline">' +
+      '<button type="button" class="fmain" ' + act + ' data-lp="fold" aria-label="' + esc(aria) + '">' + folderIcon(f) +
+        '<span class="nm"><span class="name">' + esc(f.name) + '<span class="chev">' + svg(I.chev, 14, 2.6) + '</span></span>' +
+        '<span class="tag">' + C.GROUP_TAG[f.g] + ' · ' + f.apps.length + '</span></span>' +
+        trendHtml(tr, mins) +
+      '</button>' + pill + '</div>';
+    if (open) {
+      h += '<div class="fkids drop">' + (f.apps.length
+        ? f.apps.map((k, j) => appRow(k, 'data-act="fapp" data-i="' + i + '" data-j="' + j + '"', 'fapp', '')).join('')
+        : '<div class="nempty">Empty. Long-press a favorite and pick Move to ' + esc(f.name) + ', or tap the pencil.</div>') + '</div>';
+    }
+    return h + '</div>';
+  }
+
+  function expandedHtml(a, l, launchAttrs) {
     const list = ui.openList;
     const now = Date.now();
     let h = '<div class="exp drop">';
@@ -259,8 +384,8 @@
         '<button type="submit" class="send" aria-label="Send">' + svg(I.send, 16, 2.2) + '</button></form>';
     }
     h += '<div class="eacts">' +
-      (list.some((n) => n.clear) ? '<button type="button" class="ebtn" data-act="nclear" data-p="' + esc(f.p) + '">Clear all</button>' : '') +
-      '<button type="button" class="ebtn solid" data-act="fav" data-i="' + i + '">Open ' + esc(l) + '</button></div>';
+      (list.some((n) => n.clear) ? '<button type="button" class="ebtn" data-act="nclear" data-p="' + esc(a.p) + '">Clear all</button>' : '') +
+      '<button type="button" class="ebtn solid" ' + launchAttrs + '>Open ' + esc(l) + '</button></div>';
     return h + '</div>';
   }
 
@@ -273,9 +398,23 @@
     const list = $('list');
     const keep = list.scrollTop;
     if (ui.editing) {
-      $('favbar').innerHTML = '<div class="hint-line">Tap a box or a tag to change it. Arrows reorder.</div>';
+      $('favbar').innerHTML = '<div class="hint-line">Tap a box to choose what it shows. Tap a tag to change it.</div>';
       $('cols').innerHTML = '<div class="cols"><span class="grow">FAVORITES · ' + state.favs.length + '</span><span class="c-move">MOVE</span></div>';
       list.innerHTML = state.favs.map((f, i) => {
+        const moves = '<button type="button" class="mv" data-act="up" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>' + svg(I.up, 20, 2) + '</button>' +
+          '<button type="button" class="mv" data-act="down" data-i="' + i + '" aria-label="Move down"' + (i === state.favs.length - 1 ? ' disabled' : '') + '>' + svg(I.down, 20, 2) + '</button>';
+        if (C.isFolder(f)) {
+          return '<div class="erow">' +
+            '<button type="button" class="x" data-act="rm" data-i="' + i + '" aria-label="' + esc('Remove folder ' + f.name + ' (its apps stay)') + '">' + svg(I.minus, 22, 2) + '</button>' +
+            folderIcon(f) +
+            '<button type="button" class="grp" data-act="grp" data-i="' + i + '" aria-label="' + esc('Change group for ' + f.name + ', now ' + C.GROUP_NAME[f.g]) + '">' +
+              '<span class="name">' + esc(f.name) + '</span><span class="tag pick">' + C.GROUP_TAG[f.g] + svg(I.down, 10, 3) + '</span>' +
+            '</button>' + moves + '</div>' +
+            '<div class="fedit">' + f.apps.map((k, j) => '<button type="button" class="fchip" data-act="frm" data-i="' + i + '" data-j="' + j + '" aria-label="' + esc('Take ' + label(k) + ' out of ' + f.name) + '">' +
+              '<img src="' + esc(iconUrl(k)) + '" alt="" onerror="this.remove()"><span>' + esc(label(k)) + '</span>' + svg(I.close, 14, 2.4) + '</button>').join('') +
+            '<button type="button" class="fchip add" data-act="fadd" data-i="' + i + '">' + svg(I.add, 14, 2.4) + '<span>Add</span></button>' +
+            '<button type="button" class="fchip add" data-act="fren" data-i="' + i + '">' + svg(I.pencil, 14, 2) + '<span>Rename</span></button></div>';
+        }
         const l = label(f);
         return '<div class="erow">' +
           '<button type="button" class="x" data-act="rm" data-i="' + i + '" aria-label="' + esc('Remove ' + l) + '">' + svg(I.minus, 22, 2) + '</button>' +
@@ -286,7 +425,8 @@
           '<button type="button" class="mv" data-act="up" data-i="' + i + '" aria-label="' + esc('Move ' + l + ' up') + '"' + (i === 0 ? ' disabled' : '') + '>' + svg(I.up, 20, 2) + '</button>' +
           '<button type="button" class="mv" data-act="down" data-i="' + i + '" aria-label="' + esc('Move ' + l + ' down') + '"' + (i === state.favs.length - 1 ? ' disabled' : '') + '>' + svg(I.down, 20, 2) + '</button>' +
         '</div>';
-      }).join('') + '<button type="button" class="addrow" data-act="add">' + svg(I.plus, 22, 2) + 'Add an app</button>';
+      }).join('') + '<button type="button" class="addrow" data-act="add">' + svg(I.plus, 22, 2) + 'Add an app</button>' +
+        '<button type="button" class="addrow" data-act="newfold">' + svg(I.folder, 22, 2) + 'New folder</button>';
       list.scrollTop = keep;
       return;
     }
@@ -310,7 +450,9 @@
         : 'No favorites yet. Tap the pencil to add your apps.') + '</div>';
       return;
     }
-    list.innerHTML = shown.map((x) => favRow(x.f, x.i)).join('');
+    list.innerHTML = shown.map((x) => (C.isFolder(x.f)
+      ? folderRow(x.f, x.i)
+      : appRow(x.f, 'data-act="fav" data-i="' + x.i + '"', 'fav', C.GROUP_TAG[x.f.g]))).join('');
     list.scrollTop = keep;
   }
 
@@ -433,12 +575,14 @@
   function renderDrawer() {
     if (!ui.drawer) return;
     const m = ui.drawer.mode;
-    const title = m === 'fav' ? 'Add to favorites' : m === 'dock' ? 'Choose a dock app' : 'All apps';
+    const folder = m === 'folder' ? state.favs.find((f) => C.isFolder(f) && f.id === ui.drawer.fid) : null;
+    const picking = m === 'fav' || m === 'folder';
+    const title = m === 'fav' ? 'Add to favorites' : m === 'folder' ? 'Add to ' + esc(folder ? folder.name : 'folder') : m === 'dock' ? 'Choose a dock app' : 'All apps';
     $('dhead').innerHTML = '<h2>' + title + (m === 'browse' ? '<span class="count">' + apps.length + '</span>' : '') + '</h2>' +
       '<button type="button" class="iconbtn" data-act="dclose" aria-label="Close">' + svg(I.close, 20, 2) + '</button>';
     const list = ui.dq ? C.search(apps, ui.dq, 300) : apps;
     $('dcols').innerHTML = '<div class="cols"><span class="grow">' + (ui.dq ? 'MATCHES' : 'A–Z') + '</span>' +
-      (m === 'fav' ? '' : '<span class="c-today">TODAY</span><span class="c-new">NEW</span>') + '</div>';
+      (picking ? '' : '<span class="c-today">TODAY</span><span class="c-new">NEW</span>') + '</div>';
     $('az').hidden = !!ui.dq || !apps.length;
     const dl = $('dlist');
     const keep = dl.scrollTop;
@@ -447,7 +591,7 @@
       return;
     }
     const favs = {};
-    state.favs.forEach((f) => { favs[C.key(f)] = true; });
+    (m === 'folder' ? (folder ? folder.apps : []) : state.favs.filter((f) => !C.isFolder(f))).forEach((f) => { favs[C.key(f)] = true; });
     const act = m === 'browse' ? 'dopen' : 'dpick';
     let sec = null;
     let h = '';
@@ -461,7 +605,7 @@
         }
       }
       const k = C.key(a);
-      if (m === 'fav') {
+      if (picking) {
         h += favs[k]
           ? rowHtml(a, a.l, '', 'data-act="none" aria-disabled="true"', '<span class="added">' + svg(I.check, 16, 2.4) + 'Added</span>')
           : rowHtml(a, a.l, '', 'data-act="dpick" data-k="' + esc(k) + '"', '<span class="added soft">' + svg(I.add, 16, 2.4) + 'Add</span>');
@@ -495,13 +639,49 @@
       const a = s.app;
       const l = label(a);
       const k = C.key(a);
-      const isFav = state.favs.some((f) => C.key(f) === k);
-      h += '<div class="shead">' + iconHtml(a, l) + '<h3>' + esc(l) + '</h3></div>' +
-        srow('s-open', 'Open') +
-        (isFav ? srow('s-unfav', 'Remove from favorites') : srow('s-fav', 'Add to favorites')) +
-        (s.slot != null ? srow('s-redock', 'Change this dock app') + srow('s-undock', 'Remove from dock') : '') +
-        srow('s-info', 'App info') +
-        srow('s-uninstall', 'Uninstall', 'danger');
+      const favIdx = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === k);
+      h += '<div class="shead">' + iconHtml(a, l) + '<h3>' + esc(l) + '</h3></div>' + srow('s-open', 'Open');
+      if (s.src === 'fapp') {
+        const f = state.favs[s.i];
+        if (s.j > 0) h += srow('s-main', 'Make it the main app of ' + esc(f.name));
+        h += srow('s-outfolder', 'Take out of ' + esc(f.name));
+      } else if (favIdx >= 0) {
+        h += srow('s-unfav', 'Remove from favorites');
+        state.favs.forEach((f, i) => {
+          if (C.isFolder(f)) h += srow('s-tofolder', 'Move to ' + esc(f.name), '', '<span class="sub">' + svg(I.folder, 18) + '</span>', ' data-f="' + i + '"');
+        });
+        h += srow('s-newfolder', 'New folder with this app', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>');
+      } else h += srow('s-fav', 'Add to favorites');
+      h += s.slot != null ? srow('s-redock', 'Change this dock app') + srow('s-undock', 'Remove from dock') : srow('s-todock', 'Put in the dock');
+      h += srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'dock') {
+      h += '<h3 class="stitle">Put ' + esc(label(s.app)) + ' in the dock</h3>' +
+        state.dock.map((d, i) => srow('s-dockslot', d ? 'Replace ' + esc(label(d)) : 'Empty spot ' + (i + 1), '',
+          d ? '<span class="sub">' + iconHtml(d, label(d)) + '</span>' : '', ' data-slot="' + i + '"')).join('');
+    } else if (s.type === 'folder') {
+      const f = state.favs[s.i];
+      const main = f.apps.length ? label(f.apps[0]) : '';
+      h += '<div class="shead">' + folderIcon(f) + '<h3>' + esc(f.name) + '</h3></div>' +
+        srow('s-fopen', ui.folder === f.id ? 'Close folder' : 'Open folder') +
+        srow('s-fadd', 'Add apps') + srow('s-fren', 'Rename') +
+        (f.apps.length ? sw('s-fcover', 'Tap opens ' + esc(main), !!f.cover, 'Swipe the row to open the folder instead') : '') +
+        srow('s-fgrp', 'Group', '', '<span class="sub">' + C.GROUP_NAME[f.g] + '</span>') +
+        srow('s-fungroup', 'Remove folder (keep its apps)', 'danger');
+    } else if (s.type === 'rename') {
+      const f = state.favs[s.i];
+      h += '<h3 class="stitle">Folder name</h3><form class="rename"><input id="fname" type="text" maxlength="30" value="' + esc(f.name) + '" aria-label="Folder name" autocomplete="off">' +
+        '<button type="submit" class="bb solid">Save</button></form>';
+    } else if (s.type === 'box') {
+      const stack = state.boxes[s.i];
+      h += '<h3 class="stitle">Box ' + (s.i + 1) + '</h3><div class="ssub spad">Pick up to 4. Swipe the box sideways to flip between them.</div>' +
+        C.BOXES.map((k) => {
+          const at = stack.indexOf(k);
+          const other = state.boxes.findIndex((st, j) => j !== s.i && st.indexOf(k) >= 0);
+          const sub = at >= 0 ? '<span class="sub ok">' + (stack.length > 1 ? (at + 1) + ' ' : '') + svg(I.check, 18, 2.4) + '</span>'
+            : other >= 0 ? '<span class="sub">In box ' + (other + 1) + '</span>' : '';
+          return srow('s-box', '<span class="stack"><span>' + BOX_INFO[k][0] + '</span><span class="ssub">' + BOX_INFO[k][1] + '</span></span>', '', sub,
+            ' data-k="' + k + '" aria-pressed="' + (at >= 0) + '"');
+        }).join('');
     } else {
       const perm = (act, text, on) => srow(act, text, '', on ? '<span class="sub ok">On</span>' : '<span class="sub go">Turn on</span>');
       h += '<h3 class="stitle">Launcher settings</h3>' +
@@ -517,6 +697,7 @@
         perm('s-usage', 'App usage and trends', status.usage) +
         perm('s-notif', 'Notifications in the list', status.notif) +
         perm('s-contacts', 'Contacts in search', status.contacts) +
+        perm('s-lock', 'Double-tap to lock', status.lock) +
         srow('s-home', status.isDefault ? 'Ticker is your home app' : 'Make Ticker your home app', '', status.isDefault ? '<span class="sub ok">On</span>' : '<span class="sub go">Set</span>') +
         srow('s-android', 'Android settings') +
         '<div class="slabel">BACKUP</div>' +
@@ -547,8 +728,8 @@
   }
 
   // ---- opening and closing things ----------------------------------------------------
-  function openDrawer(mode, slot) {
-    ui.drawer = { mode: mode, slot: slot };
+  function openDrawer(mode, slot, fid) {
+    ui.drawer = { mode: mode, slot: slot, fid: fid };
     ui.dq = '';
     $('dq').value = '';
     const d = $('drawer');
@@ -571,6 +752,7 @@
     $('sheet').classList.remove('leaving');
     $('scrim').hidden = false;
     $('sheet').hidden = false;
+    if (s.type === 'rename') setTimeout(() => { const f = $('fname'); if (f) { f.focus(); f.select(); } }, 220);
   }
   function closeSheet() {
     if (!ui.sheet) return;
@@ -601,6 +783,7 @@
     closeDrawer();
     clearSearch();
     collapse();
+    ui.folder = null;
     ui.editing = false;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     $('list').scrollTop = 0;
@@ -611,12 +794,55 @@
     else if (ui.drawer) closeDrawer();
     else if (ui.query) clearSearch();
     else if (ui.open) { collapse(); renderFavs(); }
+    else if (ui.folder) { ui.folder = null; renderFavs(); }
     else if (ui.editing) setEditing(false);
   }
 
-  function launch(a) {
+  // Where on screen something was tapped, in phone pixels, so the app can grow out of it.
+  function rectOf(el) {
+    const d = window.devicePixelRatio || 1;
+    const t = el && el.querySelector ? (el.querySelector('.ic, .mart, img') || el) : null;
+    if (!t || !t.getBoundingClientRect) return [0, 0, 0, 0];
+    const r = t.getBoundingClientRect();
+    return [Math.round(r.left * d), Math.round(r.top * d), Math.round(r.width * d), Math.round(r.height * d)];
+  }
+  function launch(a, el) {
     if (!a) return;
-    if (call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
+    const r = rectOf(el);
+    leftAt = Date.now();
+    if (call('launchFrom', a.p, a.c, r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
+  }
+  function ungroup(i) {
+    const f = state.favs[i];
+    if (!C.isFolder(f)) return;
+    state.favs.splice.apply(state.favs, [i, 1].concat(f.apps.map((k) => ({ p: k.p, c: k.c, g: f.g }))));
+    tidyFavs();
+    if (ui.folder === f.id) ui.folder = null;
+    save();
+    toast(f.apps.length ? 'Folder removed. Its apps are back in your list.' : 'Folder removed');
+  }
+  function takeOut(i, j) {
+    const f = state.favs[i];
+    if (!C.isFolder(f) || !f.apps[j]) return;
+    const a = f.apps.splice(j, 1)[0];
+    state.favs.splice(i + 1, 0, { p: a.p, c: a.c, g: f.g });
+    tidyFavs();
+    save();
+  }
+  function newFolder(at, apps, g) {
+    const f = { id: 'f' + Date.now().toString(36), name: 'New folder', g: g || 'projects', apps: apps || [], cover: false };
+    state.favs.splice(at, 0, f);
+    save();
+    return at;
+  }
+  function needPerm(kind) {
+    if (kind === 'event' && !status.calendar) call('askPerm', 'calendar');
+    else if (kind === 'weather' && !status.location) call('askPerm', 'location');
+    else if (kind === 'steps' && extras.steps && extras.steps.why === 'perm') call('askPerm', 'activity');
+  }
+  function scrollRowIntoView(sel) {
+    const el = document.querySelector(sel);
+    if (el) setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
   }
 
   function refresh() {
@@ -700,31 +926,54 @@
       case 'hidehint': state.hint = false; save(); renderFavs(); break;
 
       case 'box': {
-        const kind = state.boxes[i];
-        if (ui.editing) {
-          state.boxes[i] = C.nextBox(state.boxes, i);
-          save();
-          buzz('tick');
-          renderTiles();
-        } else if (kind === 'battery') call('open', 'battery');
+        if (ui.editing) { openSheet({ type: 'box', i: i }); break; }
+        const st = state.boxes[i];
+        const kind = st[Math.min(state.boxPos[i] || 0, st.length - 1)];
+        if (kind === 'battery') call('open', 'battery');
         else if (kind === 'alarm') call('open', 'alarms');
         else if (kind === 'storage') call('open', 'storage');
         else if (kind === 'new') { if (status.notif) call('shade'); else openSheet({ type: 'settings' }); }
         else if (kind === 'screen') { if (status.usage) call('open', 'wellbeing'); else openSheet({ type: 'settings' }); }
+        else if (kind === 'event') {
+          if (!status.calendar) call('askPerm', 'calendar');
+          else if (extras.event && extras.event.id) { leftAt = Date.now(); call('openEvent', String(extras.event.id)); }
+          else call('open', 'calendar');
+        } else if (kind === 'weather') { if (!status.location) call('askPerm', 'location'); else call('webSearch', 'weather'); }
+        else if (kind === 'steps') { if (extras.steps && extras.steps.why === 'perm') call('askPerm', 'activity'); else call('open', 'health'); }
+        else if (kind === 'data') { if (!status.usage) openSheet({ type: 'settings' }); else call('open', 'data'); }
         break;
       }
 
-      case 'fav': launch(state.favs[i]); break;
+      case 'fav': launch(state.favs[i], el); break;
+      case 'fapp': { const f = state.favs[i]; launch(f && f.apps[Number(el.dataset.j)], el); break; }
+      case 'fcover': { const f = state.favs[i]; launch(f && f.apps[0], el); break; }
+      case 'fold': {
+        const f = state.favs[i];
+        ui.folder = ui.folder === f.id ? null : f.id;
+        buzz('tick');
+        renderFavs();
+        if (ui.folder) scrollRowIntoView('.frow.folder.open');
+        break;
+      }
+      case 'frm': takeOut(i, Number(el.dataset.j)); buzz('tick'); renderFavs(); break;
+      case 'fadd': openDrawer('folder', null, state.favs[i].id); break;
+      case 'fren': openSheet({ type: 'rename', i: i }); break;
+      case 'newfold': { const at = newFolder(state.favs.length); buzz('tick'); renderFavs(); openSheet({ type: 'rename', i: at }); break; }
       case 'nexp': toggleOpen(el.dataset.p); break;
-      case 'nopen': call('openNotif', k); collapse(); renderFavs(); break;
+      case 'nopen': { const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); collapse(); renderFavs(); break; }
       case 'nclear': call('dismissAll', el.dataset.p); collapse(); buzz('tick'); setTimeout(afterNotifChange, 250); renderFavs(); break;
-      case 'rm': state.favs.splice(i, 1); save(); buzz('tick'); renderFavs(); break;
+      case 'rm':
+        if (C.isFolder(state.favs[i])) ungroup(i);
+        else { state.favs.splice(i, 1); save(); }
+        buzz('tick');
+        renderFavs();
+        break;
       case 'grp': state.favs[i].g = C.cycle(C.GROUPS, state.favs[i].g); save(); buzz('tick'); renderFavs(); break;
       case 'up': state.favs = C.move(state.favs, i, -1); save(); buzz('tick'); renderFavs(); break;
       case 'down': state.favs = C.move(state.favs, i, 1); save(); buzz('tick'); renderFavs(); break;
       case 'add': openDrawer('fav'); break;
 
-      case 'mopen': call('mediaOpen'); break;
+      case 'mopen': { const r = rectOf(el); leftAt = Date.now(); call('mediaOpen', r[0], r[1], r[2], r[3]); break; }
       case 'mcmd': {
         const c = el.dataset.c;
         call('mediaCmd', c);
@@ -742,13 +991,13 @@
       case 'dock': {
         const d = state.dock[i];
         if (ui.editing || !d) openDrawer('dock', i);
-        else launch(d);
+        else launch(d, el);
         break;
       }
       case 'apps': openDrawer('browse'); break;
 
       case 'dclose': closeDrawer(); break;
-      case 'dopen': launch(byKey[k]); closeDrawer(); break;
+      case 'dopen': launch(byKey[k], el); closeDrawer(); break;
       case 'dpick': {
         const a = byKey[k];
         if (!a || !ui.drawer) break;
@@ -759,6 +1008,16 @@
           toast('Added ' + a.l);
           renderFavs();
           renderDrawer();
+        } else if (ui.drawer.mode === 'folder') {
+          const f = state.favs.find((x) => C.isFolder(x) && x.id === ui.drawer.fid);
+          if (f) {
+            f.apps.push({ p: a.p, c: a.c });
+            save();
+            buzz('tick');
+            toast('Added ' + a.l + ' to ' + f.name);
+            renderFavs();
+            renderDrawer();
+          }
         } else if (ui.drawer.mode === 'dock') {
           state.dock[ui.drawer.slot] = { p: a.p, c: a.c };
           save();
@@ -769,11 +1028,11 @@
         break;
       }
 
-      case 'res-app': launch(byKey[k]); clearSearch(); break;
+      case 'res-app': launch(byKey[k], el); clearSearch(); break;
       case 'res-contact': call('openContact', String(el.dataset.id), String(el.dataset.key)); clearSearch(); break;
       case 'res-web': call('webSearch', ui.query.trim()); clearSearch(); break;
 
-      case 's-open': launch(ui.sheet.app); closeSheet(); closeDrawer(); break;
+      case 's-open': launch(ui.sheet.app, null); closeSheet(); closeDrawer(); break;
       case 's-fav': state.favs.push({ p: ui.sheet.app.p, c: ui.sheet.app.c, g: C.guessGroup(label(ui.sheet.app)) }); save(); toast('Added to favorites'); closeSheet(); renderAll(); break;
       case 's-unfav': {
         const key = C.key(ui.sheet.app);
@@ -782,6 +1041,60 @@
         break;
       }
       case 's-redock': { const slot = ui.sheet.slot; closeSheet(); openDrawer('dock', slot); break; }
+      case 's-todock': openSheet({ type: 'dock', app: ui.sheet.app }); break;
+      case 's-dockslot': {
+        const a = ui.sheet.app;
+        state.dock[Number(el.dataset.slot)] = { p: a.p, c: a.c };
+        save(); buzz('click'); toast('Added to the dock'); closeSheet(); renderDock();
+        break;
+      }
+      case 's-tofolder': {
+        const a = ui.sheet.app;
+        const target = state.favs[Number(el.dataset.f)];
+        const key = C.key(a);
+        state.favs = state.favs.filter((f) => C.isFolder(f) || C.key(f) !== key);
+        if (!target.apps.some((x) => C.key(x) === key)) target.apps.push({ p: a.p, c: a.c });
+        save(); buzz('click'); toast('Moved to ' + target.name); closeSheet(); renderFavs();
+        break;
+      }
+      case 's-newfolder': {
+        const a = ui.sheet.app;
+        const at = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === C.key(a));
+        if (at < 0) break;
+        const g = state.favs[at].g;
+        state.favs.splice(at, 1);
+        newFolder(at, [{ p: a.p, c: a.c }], g);
+        ui.folder = state.favs[at].id;
+        buzz('click'); renderFavs(); openSheet({ type: 'rename', i: at });
+        break;
+      }
+      case 's-outfolder': takeOut(ui.sheet.i, ui.sheet.j); closeSheet(); renderFavs(); break;
+      case 's-main': {
+        const f = state.favs[ui.sheet.i];
+        const a = f.apps.splice(ui.sheet.j, 1)[0];
+        f.apps.unshift(a);
+        save(); buzz('tick'); toast(label(a) + ' is now the main app'); closeSheet(); renderFavs();
+        break;
+      }
+      case 's-fopen': { const f = state.favs[ui.sheet.i]; ui.folder = ui.folder === f.id ? null : f.id; closeSheet(); renderFavs(); break; }
+      case 's-fadd': { const f = state.favs[ui.sheet.i]; closeSheet(); openDrawer('folder', null, f.id); break; }
+      case 's-fren': openSheet({ type: 'rename', i: ui.sheet.i }); break;
+      case 's-fcover': { const f = state.favs[ui.sheet.i]; f.cover = !f.cover; save(); buzz('tick'); renderSheet(); renderFavs(); break; }
+      case 's-fgrp': { const f = state.favs[ui.sheet.i]; f.g = C.cycle(C.GROUPS, f.g); save(); buzz('tick'); renderSheet(); renderFavs(); break; }
+      case 's-fungroup': ungroup(ui.sheet.i); closeSheet(); renderFavs(); break;
+      case 's-box': {
+        const k2 = el.dataset.k;
+        const i2 = ui.sheet.i;
+        const before = state.boxes[i2];
+        state.boxes[i2] = C.toggleStack(before, k2);
+        if (state.boxes[i2].indexOf(k2) >= 0 && before.indexOf(k2) < 0) state.boxPos[i2] = state.boxes[i2].length - 1;
+        state.boxPos[i2] = Math.min(state.boxPos[i2] || 0, state.boxes[i2].length - 1);
+        save(); buzz('tick');
+        loadExtras(); renderSheet(); renderTiles();
+        if (state.boxes[i2].indexOf(k2) >= 0) needPerm(k2);
+        break;
+      }
+      case 's-lock': call('open', 'lock'); break;
       case 's-undock': state.dock[ui.sheet.slot] = null; save(); closeSheet(); renderDock(); break;
       case 's-info': call('info', ui.sheet.app.p); closeSheet(); break;
       case 's-uninstall': call('uninstall', ui.sheet.app.p); closeSheet(); break;
@@ -802,7 +1115,11 @@
   // Long press: a menu for that app.
   function longPress(el) {
     const kind = el.dataset.lp;
-    if (kind === 'fav') openSheet({ type: 'app', app: state.favs[Number(el.dataset.i)] });
+    const li = Number(el.dataset.i);
+    const lj = Number(el.dataset.j);
+    if (kind === 'fav') openSheet({ type: 'app', src: 'fav', app: state.favs[li] });
+    else if (kind === 'fapp') openSheet({ type: 'app', src: 'fapp', i: li, j: lj, app: state.favs[li].apps[lj] });
+    else if (kind === 'fold') openSheet({ type: 'folder', i: li });
     else if (kind === 'app') openSheet({ type: 'app', app: byKey[el.dataset.k] });
     else if (kind === 'dock') openSheet({ type: 'app', app: state.dock[Number(el.dataset.i)], slot: Number(el.dataset.i) });
   }
@@ -820,7 +1137,14 @@
     cancelLp();
     const fg = e.target.closest('.ntfg[data-swipe]');
     const mc = fg ? null : e.target.closest('.mcard');
-    sw = fg || mc ? { type: fg ? 'note' : 'media', el: fg || mc, x0: e.clientX, y0: e.clientY, dx: 0, on: false, past: false } : null;
+    const ln = fg || mc || ui.editing ? null : e.target.closest('.frow > .fline');
+    const bx = fg || mc || ln || ui.editing ? null : e.target.closest('.box.stack');
+    let type = null;
+    if (fg) type = 'note';
+    else if (mc) type = 'media';
+    else if (ln) type = ln.parentElement.classList.contains('folder') ? 'folder' : 'row';
+    else if (bx) type = 'box';
+    sw = type ? { type: type, el: fg || mc || (ln ? ln : bx.querySelector('.bin')), row: ln ? ln.parentElement : bx, x0: e.clientX, y0: e.clientY, dx: 0, on: false, past: false } : null;
     const el = e.target.closest('[data-lp]');
     if (!el || ui.editing) return;
     lpEl = el; lpX = e.clientX; lpY = e.clientY;
@@ -840,24 +1164,38 @@
     const dy = e.clientY - sw.y0;
     if (!sw.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { sw.on = true; cancelLp(); }
     if (!sw.on) return;
-    sw.dx = sw.type === 'note' ? Math.min(0, dx) : dx;
+    if (sw.type === 'note') sw.dx = Math.min(0, dx);
+    else if (sw.type === 'row' || sw.type === 'folder') sw.dx = Math.max(-150, Math.min(150, dx));
+    else if (sw.type === 'box') sw.dx = Math.max(-60, Math.min(60, dx * 0.6));
+    else sw.dx = dx;
     sw.el.style.transition = 'none';
     sw.el.style.transform = 'translateX(' + sw.dx + 'px)';
     if (sw.type === 'media') sw.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(sw.dx) / 320));
-    const past = sw.type === 'note' ? sw.dx < -90 : Math.abs(sw.dx) > 100;
+    if (sw.type === 'row') sw.row.dataset.dir = sw.dx > 0 ? 'r' : 'l';
+    if (sw.type === 'box') sw.el.style.opacity = String(1 - Math.abs(sw.dx) / 120);
+    const limit = { note: 90, media: 100, row: 80, folder: 70, box: 28 }[sw.type];
+    const past = sw.type === 'note' ? sw.dx < -limit : Math.abs(sw.dx) > limit;
     if (past !== sw.past) { sw.past = past; if (past) buzz('tick'); }
   });
   document.addEventListener('pointerup', () => {
     if (lpTimer) cancelLp();
     if (sw && sw.on) {
       swallow = true;
-      if (sw.past) {
-        if (sw.type === 'note') dismissNote(sw.el);
-        else hideMedia(sw.el, sw.dx < 0 ? -1 : 1);
-      } else {
-        sw.el.style.transition = 'transform .24s cubic-bezier(.2,.9,.3,1.2), opacity .2s ease';
-        sw.el.style.transform = '';
-        sw.el.style.opacity = '';
+      const done = sw;
+      if (done.past && done.type === 'note') dismissNote(done.el);
+      else if (done.past && done.type === 'media') hideMedia(done.el, done.dx < 0 ? -1 : 1);
+      else if (done.past && done.type === 'box') flipBox(Number(done.row.dataset.i), done.dx < 0 ? 'l' : 'r');
+      else {
+        done.el.style.transition = 'transform .26s cubic-bezier(.2,.9,.3,1.2), opacity .2s ease';
+        done.el.style.transform = '';
+        done.el.style.opacity = '';
+        if (done.type === 'row') setTimeout(() => { delete done.row.dataset.dir; }, 260);
+        if (done.past && done.type === 'row') rowSwipe(done.row, done.dx > 0 ? 'r' : 'l');
+        if (done.past && done.type === 'folder') {
+          const id = done.row.dataset.fid;
+          ui.folder = ui.folder === id ? null : id;
+          setTimeout(() => { renderFavs(); if (ui.folder) scrollRowIntoView('.frow.folder.open'); }, 120);
+        }
       }
     }
     sw = null;
@@ -878,8 +1216,47 @@
   });
   $('scrim').addEventListener('click', closeSheet);
 
+  // Swipe a favorite right for its notifications, left to put it in the dock.
+  function rowSwipe(row, dir) {
+    const a = { p: row.dataset.sp, c: row.dataset.sc };
+    if (dir === 'r') {
+      if (!status.notif) { openSheet({ type: 'settings' }); return; }
+      if ((Number(notifs[a.p]) | 0) > 0) { if (ui.open !== a.p) setTimeout(() => toggleOpen(a.p), 120); }
+      else toast('No new notifications from ' + label(a));
+    } else openSheet({ type: 'dock', app: a });
+  }
+
+  // Double-tap an empty spot to lock the phone.
+  let tapAt = 0;
+  let tapX = 0;
+  let tapY = 0;
+  const emptySpot = (t) => !t.closest('button, input, label, a, form, .frow, .erow, .mcard, .box, .slot, .nt, .banner, .fedit');
+  $('home').addEventListener('pointerup', (e) => {
+    if (ui.editing || ui.query || ui.sheet || ui.drawer || !emptySpot(e.target)) { tapAt = 0; return; }
+    const now = Date.now();
+    if (now - tapAt < 330 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) {
+      tapAt = 0;
+      if (status.lock) { buzz('click'); call('lockScreen'); }
+      else if (!ui.lockHinted) { ui.lockHinted = true; toast('Turn on Double-tap to lock in settings'); }
+    } else { tapAt = now; tapX = e.clientX; tapY = e.clientY; }
+  });
+
   // Reply from the list.
   document.addEventListener('submit', (e) => {
+    const rn = e.target.closest('.rename');
+    if (rn) {
+      e.preventDefault();
+      const f = ui.sheet && state.favs[ui.sheet.i];
+      if (f && C.isFolder(f)) {
+        f.name = $('fname').value.trim().slice(0, 30) || 'Folder';
+        save();
+        buzz('click');
+      }
+      $('fname').blur();
+      closeSheet();
+      renderFavs();
+      return;
+    }
     const form = e.target.closest('.reply');
     if (!form) return;
     e.preventDefault();
@@ -1004,7 +1381,20 @@
       if (name === 'apps') { loadApps(); renderAll(); }
       else if (name === 'notifs') { loadMedia(); renderMedia(); afterNotifChange(); }
       else if (name === 'media') { loadMedia(); renderMedia(); }
-      else if (name === 'resume') { loadHist(false); refresh(); }
+      else if (name === 'resume') {
+        if (leftAt) {
+          leftAt = 0;
+          const h = $('home');
+          h.classList.remove('back');
+          void h.offsetWidth;
+          h.classList.add('back');
+        }
+        loadHist(false);
+        refresh();
+      }
+      else if (name === 'weather') { extras.weather = status.location ? ask('weather', {}) || {} : {}; renderTiles(); }
+      else if (name === 'steps') { extras.steps = ask('steps', {}) || {}; if (state.boxes.some((st, i) => st[Math.min(state.boxPos[i] || 0, st.length - 1)] === 'steps')) renderTiles(); }
+      else if (name === 'launchfail') toast('Couldn’t open that app');
       else if (name === 'perm') { loadHist(true); refresh(); }
       else if (name === 'home') goHome();
       else if (name === 'back') goBack();

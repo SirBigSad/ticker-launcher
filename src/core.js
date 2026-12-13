@@ -7,7 +7,7 @@
   const GROUPS = ['work', 'projects', 'personal'];
   const GROUP_NAME = { work: 'Work', projects: 'Projects', personal: 'Personal' };
   const GROUP_TAG = { work: 'WORK', projects: 'PROJECT', personal: 'PERSONAL' };
-  const BOXES = ['battery', 'alarm', 'new', 'storage', 'screen'];
+  const BOXES = ['battery', 'alarm', 'new', 'storage', 'screen', 'event', 'weather', 'steps', 'data'];
   const ACCENTS = ['#16c784', '#22d3ee', '#f59e0b', '#a78bfa'];
   const ACCENT_NAME = { '#16c784': 'Green', '#22d3ee': 'Cyan', '#f59e0b': 'Amber', '#a78bfa': 'Purple' };
   const DOCK_KINDS = ['phone', 'messages', 'browser', 'camera'];
@@ -20,7 +20,8 @@
       v: 1,
       favs: [],
       dock: [null, null, null, null],
-      boxes: ['battery', 'alarm', 'new'],
+      boxes: [['battery'], ['alarm'], ['new']],
+      boxPos: [0, 0, 0],
       filter: 'all',
       accent: ACCENTS[0],
       hint: true,
@@ -38,14 +39,39 @@
     return a.p + '/' + a.c;
   }
 
-  function uniqueFavs(list) {
+  // A folder in the favorites list: { id, name, g, apps: [{ p, c }] }.
+  function isFolder(x) {
+    return !!x && typeof x.id === 'string' && x.id.length > 0 && Array.isArray(x.apps);
+  }
+
+  function uniqueApps(list) {
     const seen = {};
-    return list.filter((f) => {
-      const k = key(f);
+    return list.filter((a) => {
+      const k = key(a);
       if (seen[k]) return false;
       seen[k] = true;
       return true;
     });
+  }
+
+  function uniqueFavs(list) {
+    const seen = {};
+    return list.filter((f) => {
+      const k = isFolder(f) ? 'folder:' + f.id : key(f);
+      if (seen[k]) return false;
+      seen[k] = true;
+      return true;
+    });
+  }
+
+  function cleanFolder(f) {
+    return {
+      id: String(f.id).slice(0, 40),
+      name: String(f.name == null ? '' : f.name).trim().slice(0, 30) || 'Folder',
+      g: GROUPS.indexOf(f.g) >= 0 ? f.g : 'projects',
+      apps: uniqueApps(f.apps.filter(isApp).map((a) => ({ p: a.p, c: a.c }))),
+      cover: f.cover === true
+    };
   }
 
   // Read saved settings, keeping only what is valid.
@@ -55,12 +81,22 @@
     try { d = raw ? JSON.parse(raw) : null; } catch (e) { d = null; }
     if (!d || typeof d !== 'object') return s;
     if (Array.isArray(d.favs)) {
-      s.favs = uniqueFavs(d.favs.filter(isApp).map((f) => ({ p: f.p, c: f.c, g: GROUPS.indexOf(f.g) >= 0 ? f.g : 'projects' })));
+      s.favs = uniqueFavs(d.favs.filter((f) => isApp(f) || isFolder(f)).map((f) => (isFolder(f)
+        ? cleanFolder(f)
+        : { p: f.p, c: f.c, g: GROUPS.indexOf(f.g) >= 0 ? f.g : 'projects' })));
     }
     if (Array.isArray(d.dock)) {
       s.dock = [0, 1, 2, 3].map((i) => (isApp(d.dock[i]) ? { p: d.dock[i].p, c: d.dock[i].c } : null));
     }
-    if (Array.isArray(d.boxes) && d.boxes.length === 3 && d.boxes.every((b) => BOXES.indexOf(b) >= 0)) s.boxes = d.boxes.slice();
+    if (Array.isArray(d.boxes) && d.boxes.length === 3) {
+      s.boxes = d.boxes.map((b, i) => {
+        const list = (Array.isArray(b) ? b : [b]).filter((k, j, arr) => BOXES.indexOf(k) >= 0 && arr.indexOf(k) === j).slice(0, 4);
+        return list.length ? list : s.boxes[i].slice();
+      });
+    }
+    if (Array.isArray(d.boxPos) && d.boxPos.length === 3) {
+      s.boxPos = d.boxPos.map((n, i) => Math.max(0, Math.min(s.boxes[i].length - 1, Number(n) | 0)));
+    }
     if (d.filter === 'all' || GROUPS.indexOf(d.filter) >= 0) s.filter = d.filter;
     if (ACCENTS.indexOf(d.accent) >= 0) s.accent = d.accent;
     if (d.hint === false) s.hint = false;
@@ -113,7 +149,9 @@
       const other = byPkg[x.p];
       return other ? Object.assign({}, x, { c: other.c }) : null;
     };
-    state.favs = uniqueFavs(state.favs.map(fix).filter(Boolean));
+    state.favs = uniqueFavs(state.favs
+      .map((f) => (isFolder(f) ? Object.assign({}, f, { apps: uniqueApps(f.apps.map(fix).filter(Boolean)) }) : fix(f)))
+      .filter(Boolean));
     state.dock = state.dock.map(fix);
     return state;
   }
@@ -134,15 +172,66 @@
     };
   }
 
-  function alarm(ms, now) {
-    if (!ms || ms <= 0) return null;
+  // Today, Tomorrow, a weekday, or a date.
+  function dayLabel(ms, now) {
     const at = new Date(ms);
-    const c = clock(at);
     const a0 = new Date(ms); a0.setHours(0, 0, 0, 0);
     const n0 = new Date(now); n0.setHours(0, 0, 0, 0);
     const days = Math.round((a0.getTime() - n0.getTime()) / 86400000);
-    const day = days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? DAYS[at.getDay()] : MONTHS[at.getMonth()] + ' ' + at.getDate();
-    return { time: c.time, ampm: c.ampm, day: day };
+    return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : days < 7 ? DAYS[at.getDay()] : MONTHS[at.getMonth()] + ' ' + at.getDate();
+  }
+
+  function alarm(ms, now) {
+    if (!ms || ms <= 0) return null;
+    const c = clock(new Date(ms));
+    return { time: c.time, ampm: c.ampm, day: dayLabel(ms, now) };
+  }
+
+  // The next calendar event as a box: { val, unit, ft }. All-day events are stored at UTC midnight.
+  function eventBox(ev, now) {
+    if (!ev || !ev.begin) return null;
+    const title = String(ev.title || '(No title)');
+    if (ev.allDay) {
+      const u = new Date(ev.begin);
+      const local = new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime();
+      const day = dayLabel(Math.max(local, now), now);
+      return { val: 'All day', unit: '', ft: (day === 'Today' ? '' : day + ' · ') + title };
+    }
+    if (ev.begin <= now) return { val: 'Now', unit: '', ft: title };
+    const c = clock(new Date(ev.begin));
+    const day = dayLabel(ev.begin, now);
+    return { val: c.time, unit: c.ampm, ft: (day === 'Today' ? '' : day + ' · ') + title };
+  }
+
+  // Weather codes from Open-Meteo (WMO) in a word or two.
+  function weatherText(code) {
+    const c = Number(code);
+    if (c === 0) return 'Clear';
+    if (c === 1) return 'Mostly clear';
+    if (c === 2) return 'Partly cloudy';
+    if (c === 3) return 'Cloudy';
+    if (c === 45 || c === 48) return 'Fog';
+    if (c >= 51 && c <= 57) return 'Drizzle';
+    if (c >= 61 && c <= 67) return 'Rain';
+    if (c >= 71 && c <= 77) return 'Snow';
+    if (c >= 80 && c <= 82) return 'Showers';
+    if (c === 85 || c === 86) return 'Snow showers';
+    if (c >= 95) return 'Storms';
+    return '';
+  }
+
+  // Bytes as a number and a unit: { v: '1.2', u: 'GB' }.
+  function fmtBytes(n) {
+    const b = Math.max(0, Number(n) || 0);
+    const mb = b / 1048576;
+    if (mb < 1) return { v: String(Math.round(b / 1024)), u: 'KB' };
+    if (mb < 1024) return { v: mb < 10 ? mb.toFixed(1) : String(Math.round(mb)), u: 'MB' };
+    const gb = mb / 1024;
+    return { v: gb < 10 ? gb.toFixed(1) : String(Math.round(gb)), u: 'GB' };
+  }
+
+  function fmtCount(n) {
+    return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
   }
 
   function cycle(list, cur) {
@@ -159,6 +248,13 @@
       if (others.indexOf(k) < 0) return k;
     }
     return boxes[i];
+  }
+
+  // Adds a kind to a box's stack (up to 4) or takes it out (a box always keeps one).
+  function toggleStack(stack, kind) {
+    const i = stack.indexOf(kind);
+    if (i >= 0) return stack.length > 1 ? stack.filter((k) => k !== kind) : stack.slice();
+    return stack.length < 4 ? stack.concat([kind]) : stack.slice();
   }
 
   function move(list, i, d) {
@@ -275,8 +371,9 @@
 
   const Core = {
     SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,
-    defaults, load, key, isApp, sortApps, guessGroup, seed, prune,
-    fmtMins, clock, alarm, cycle, nextBox, move, search, sumCounts, sumMins,
+    defaults, load, key, isApp, isFolder, uniqueApps, sortApps, guessGroup, seed, prune,
+    dayLabel, eventBox, weatherText, fmtBytes, fmtCount,
+    fmtMins, clock, alarm, cycle, nextBox, toggleStack, move, search, sumCounts, sumMins,
     trend, spark, sumSeries, ago, backupLabel, sectionOf
   };
 

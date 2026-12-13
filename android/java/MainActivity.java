@@ -11,7 +11,10 @@ import android.app.RemoteInput;
 import android.app.SearchManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
+import android.app.usage.NetworkStats;
+import android.app.usage.NetworkStatsManager;
 import android.content.BroadcastReceiver;
+import android.content.SharedPreferences;
 import android.content.ComponentName;
 import android.content.ContentUris;
 import android.content.ContentValues;
@@ -23,6 +26,15 @@ import android.content.pm.ResolveInfo;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.provider.CalendarContract;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -61,6 +73,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -86,6 +100,24 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private volatile MediaController controller;
+    private volatile String weatherJson = "";
+    private volatile long weatherAt = 0;
+    private volatile boolean weatherBusy = false;
+    private volatile int stepsToday = -1;
+    private long stepsSent = 0;
+    private volatile String dataJson = "";
+    private volatile long dataAt = 0;
+    private final SensorEventListener stepListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            onSteps((long) e.values[0]);
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor s, int a) {
+            // not needed
+        }
+    };
     private volatile byte[] artPng;
     private volatile String artKey = "";
     private volatile int artVersion = 0;
@@ -163,7 +195,14 @@ public class MainActivity extends Activity {
                 // the system binds it on its own
             }
         }
+        startSteps();
         if (ready) send("resume");
+    }
+
+    @Override
+    protected void onPause() {
+        stopSteps();
+        super.onPause();
     }
 
     @Override
@@ -181,6 +220,8 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        startSteps();
+        weatherAt = 0;
         send("perm");
     }
 
@@ -338,20 +379,298 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Opens what a notification or music player points at. Ticker is on screen, so it may start other apps. */
-    private boolean sendPending(PendingIntent pi) {
-        if (pi == null) return false;
+    /** The app grows out of the spot you tapped (x, y, w, h are pixels inside the screen view). */
+    private ActivityOptions growFrom(int x, int y, int w, int h) {
+        if (web == null || w <= 0 || h <= 0) return null;
         try {
-            if (Build.VERSION.SDK_INT >= 34) {
-                ActivityOptions o = ActivityOptions.makeBasic();
-                o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
-                pi.send(this, 0, null, null, null, null, o.toBundle());
-            } else {
-                pi.send();
-            }
+            return ActivityOptions.makeScaleUpAnimation(web, x, y, w, h);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private Rect onScreen(int x, int y, int w, int h) {
+        int[] at = new int[2];
+        if (web != null) web.getLocationOnScreen(at);
+        return new Rect(at[0] + x, at[1] + y, at[0] + x + w, at[1] + y + h);
+    }
+
+    private boolean startFrom(Intent i, int x, int y, int w, int h) {
+        try {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (w > 0 && h > 0) i.setSourceBounds(onScreen(x, y, w, h));
+            ActivityOptions o = growFrom(x, y, w, h);
+            if (o != null) startActivity(i, o.toBundle());
+            else startActivity(i);
             return true;
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    /** Opens what a notification or music player points at. Ticker is on screen, so it may start other apps. */
+    private boolean sendPending(PendingIntent pi) {
+        return sendPending(pi, 0, 0, 0, 0);
+    }
+
+    private boolean sendPending(PendingIntent pi, int x, int y, int w, int h) {
+        if (pi == null) return false;
+        try {
+            ActivityOptions o = growFrom(x, y, w, h);
+            if (o == null && Build.VERSION.SDK_INT >= 34) o = ActivityOptions.makeBasic();
+            if (o != null && Build.VERSION.SDK_INT >= 34) {
+                o.setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+            }
+            if (o != null) pi.send(this, 0, null, null, null, null, o.toBundle());
+            else pi.send();
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ---- double-tap to lock ---------------------------------------------------------------
+
+    private boolean lockOn() {
+        if (LockService.instance != null) return true;
+        try {
+            String on = Settings.Secure.getString(getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            String me = new ComponentName(this, LockService.class).flattenToString();
+            return on != null && on.toLowerCase(Locale.ROOT).contains(me.toLowerCase(Locale.ROOT));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ---- permissions for the extra boxes --------------------------------------------------
+
+    private boolean granted(String perm) {
+        return checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private String permFor(String kind) {
+        if ("calendar".equals(kind)) return Manifest.permission.READ_CALENDAR;
+        if ("location".equals(kind)) return Manifest.permission.ACCESS_COARSE_LOCATION;
+        if ("activity".equals(kind)) return Build.VERSION.SDK_INT >= 29 ? Manifest.permission.ACTIVITY_RECOGNITION : null;
+        return null;
+    }
+
+    private boolean stepsAllowed() {
+        return Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACTIVITY_RECOGNITION);
+    }
+
+    // ---- next calendar event ---------------------------------------------------------------
+
+    private String nextEventJson() {
+        JSONObject best = null;
+        JSONObject allDay = null;
+        if (!granted(Manifest.permission.READ_CALENDAR)) return "{}";
+        long now = System.currentTimeMillis();
+        Uri.Builder b = CalendarContract.Instances.CONTENT_URI.buildUpon();
+        ContentUris.appendId(b, now - 86400000L);
+        ContentUris.appendId(b, now + 7 * 86400000L);
+        String[] cols = {
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.TITLE,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS
+        };
+        String where = CalendarContract.Instances.VISIBLE + "=1";
+        Calendar today = Calendar.getInstance();
+        int todayKey = today.get(Calendar.YEAR) * 10000 + today.get(Calendar.MONTH) * 100 + today.get(Calendar.DAY_OF_MONTH);
+        java.util.TimeZone utc = java.util.TimeZone.getTimeZone("UTC");
+        try (Cursor c = getContentResolver().query(b.build(), cols, where, null, CalendarContract.Instances.BEGIN + " ASC")) {
+            while (c != null && c.moveToNext()) {
+                if (c.getInt(5) == CalendarContract.Instances.STATUS_CANCELED) continue;
+                if (c.getInt(6) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue;
+                long begin = c.getLong(2);
+                long end = c.getLong(3);
+                boolean all = c.getInt(4) == 1;
+                if (all) {
+                    // All-day events are stored at midnight UTC; compare by calendar day instead.
+                    Calendar e = Calendar.getInstance(utc);
+                    e.setTimeInMillis(end - 1);
+                    int endKey = e.get(Calendar.YEAR) * 10000 + e.get(Calendar.MONTH) * 100 + e.get(Calendar.DAY_OF_MONTH);
+                    if (endKey < todayKey || allDay != null) continue;
+                } else if (end <= now) continue;
+                JSONObject o = new JSONObject();
+                o.put("id", c.getLong(0));
+                o.put("title", c.getString(1) == null ? "" : c.getString(1));
+                o.put("begin", begin);
+                o.put("end", end);
+                o.put("allDay", all);
+                if (all) allDay = o;
+                else {
+                    best = o;
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            return "{}";
+        }
+        JSONObject pick = best != null ? best : allDay;
+        return pick == null ? "{}" : pick.toString();
+    }
+
+    // ---- weather (open-meteo.com, no account needed) ----------------------------------------
+
+    private void fetchWeather() {
+        if (weatherBusy || !granted(Manifest.permission.ACCESS_COARSE_LOCATION)) return;
+        weatherBusy = true;
+        LocationManager lm = (LocationManager) getSystemService(Context.LOCATION_SERVICE);
+        Location best = null;
+        if (lm != null) {
+            for (String pr : new String[] { LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER, LocationManager.GPS_PROVIDER }) {
+                try {
+                    Location l = lm.getLastKnownLocation(pr);
+                    if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+                } catch (Exception e) {
+                    // that source is off
+                }
+            }
+        }
+        if (best != null && System.currentTimeMillis() - best.getTime() < 3 * 3600000L) {
+            final Location at = best;
+            new Thread(() -> weatherFor(at)).start();
+            return;
+        }
+        if (lm != null && Build.VERSION.SDK_INT >= 30) {
+            final Location fallback = best;
+            try {
+                lm.getCurrentLocation(LocationManager.NETWORK_PROVIDER, null, getMainExecutor(), (l) -> {
+                    Location use = l != null ? l : fallback;
+                    if (use == null) {
+                        weatherBusy = false;
+                        return;
+                    }
+                    new Thread(() -> weatherFor(use)).start();
+                });
+                return;
+            } catch (Exception e) {
+                // fall through to the last known spot
+            }
+        }
+        if (best != null) {
+            final Location at = best;
+            new Thread(() -> weatherFor(at)).start();
+        } else {
+            weatherBusy = false;
+        }
+    }
+
+    private void weatherFor(Location l) {
+        HttpURLConnection con = null;
+        try {
+            String country = Locale.getDefault().getCountry();
+            boolean f = "US".equals(country) || "LR".equals(country) || "MM".equals(country);
+            String q = String.format(Locale.ROOT,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code"
+                    + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto%s",
+                l.getLatitude(), l.getLongitude(), f ? "&temperature_unit=fahrenheit" : "");
+            con = (HttpURLConnection) new URL(q).openConnection();
+            con.setConnectTimeout(8000);
+            con.setReadTimeout(8000);
+            if (con.getResponseCode() != 200) return;
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            try (InputStream in = con.getInputStream()) {
+                byte[] chunk = new byte[8192];
+                int n;
+                while ((n = in.read(chunk)) > 0 && buf.size() < 65536) buf.write(chunk, 0, n);
+            }
+            JSONObject r = new JSONObject(buf.toString("UTF-8"));
+            JSONObject cur = r.getJSONObject("current");
+            JSONObject day = r.getJSONObject("daily");
+            JSONObject o = new JSONObject();
+            o.put("temp", Math.round(cur.getDouble("temperature_2m")));
+            o.put("code", cur.getInt("weather_code"));
+            o.put("hi", Math.round(day.getJSONArray("temperature_2m_max").getDouble(0)));
+            o.put("lo", Math.round(day.getJSONArray("temperature_2m_min").getDouble(0)));
+            o.put("unit", f ? "F" : "C");
+            weatherJson = o.toString();
+            weatherAt = System.currentTimeMillis();
+            runOnUiThread(() -> send("weather"));
+        } catch (Exception e) {
+            // try again next time the screen asks
+        } finally {
+            if (con != null) con.disconnect();
+            weatherBusy = false;
+        }
+    }
+
+    // ---- steps today (the phone's own step counter) ------------------------------------------
+
+    private void startSteps() {
+        if (!stepsAllowed()) return;
+        try {
+            SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+            Sensor s = sm == null ? null : sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
+            if (s != null) sm.registerListener(stepListener, s, SensorManager.SENSOR_DELAY_NORMAL);
+        } catch (Exception e) {
+            // no steps on this phone
+        }
+    }
+
+    private void stopSteps() {
+        try {
+            SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+            if (sm != null) sm.unregisterListener(stepListener);
+        } catch (Exception e) {
+            // nothing registered
+        }
+    }
+
+    /** The counter counts since the phone started, so keep where it stood at the start of each day. */
+    private void onSteps(long total) {
+        SharedPreferences sp = getSharedPreferences("steps", MODE_PRIVATE);
+        String day = new SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(new Date());
+        long base = sp.getLong("base", total);
+        long last = sp.getLong("last", total);
+        if (!day.equals(sp.getString("day", ""))) {
+            base = sp.contains("last") && last <= total ? last : total;
+        } else if (total < last) {
+            base = total - Math.max(0, last - base);
+        }
+        sp.edit().putString("day", day).putLong("base", base).putLong("last", total).apply();
+        int n = (int) Math.max(0, total - base);
+        if (n != stepsToday) {
+            stepsToday = n;
+            long now = SystemClock.elapsedRealtime();
+            if (now - stepsSent > 2000) {
+                stepsSent = now;
+                send("steps");
+            }
+        }
+    }
+
+    // ---- mobile data used --------------------------------------------------------------------
+
+    private String dataUseJson() {
+        if (!hasUsage()) return "{}";
+        if (System.currentTimeMillis() - dataAt < 60000 && !dataJson.isEmpty()) return dataJson;
+        try {
+            NetworkStatsManager nsm = (NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
+            Calendar c = Calendar.getInstance();
+            c.set(Calendar.HOUR_OF_DAY, 0);
+            c.set(Calendar.MINUTE, 0);
+            c.set(Calendar.SECOND, 0);
+            c.set(Calendar.MILLISECOND, 0);
+            long day0 = c.getTimeInMillis();
+            c.set(Calendar.DAY_OF_MONTH, 1);
+            long month0 = c.getTimeInMillis();
+            long now = System.currentTimeMillis();
+            NetworkStats.Bucket d = nsm.querySummaryForDevice(ConnectivityManager.TYPE_MOBILE, null, day0, now);
+            NetworkStats.Bucket m = nsm.querySummaryForDevice(ConnectivityManager.TYPE_MOBILE, null, month0, now);
+            JSONObject o = new JSONObject();
+            o.put("today", d == null ? 0 : d.getRxBytes() + d.getTxBytes());
+            o.put("month", m == null ? 0 : m.getRxBytes() + m.getTxBytes());
+            dataJson = o.toString();
+            dataAt = now;
+            return dataJson;
+        } catch (Exception e) {
+            return "{}";
         }
     }
 
@@ -382,6 +701,27 @@ public class MainActivity extends Activity {
             case "storage":
                 ok = tryStart(new Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
                 break;
+            case "lock":
+                if (Build.VERSION.SDK_INT >= 31) {
+                    ok = tryStart(new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                        .putExtra(Intent.EXTRA_COMPONENT_NAME, new ComponentName(this, LockService.class).flattenToString()));
+                }
+                if (!ok) ok = tryStart(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                break;
+            case "calendar":
+                ok = tryStart(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR));
+                break;
+            case "data":
+                ok = tryStart(new Intent(Settings.ACTION_DATA_USAGE_SETTINGS));
+                break;
+            case "health": {
+                PackageManager pm = getPackageManager();
+                for (String p : new String[] { "com.sec.android.app.shealth", "com.google.android.apps.fitness", "com.google.android.apps.healthdata" }) {
+                    Intent h = pm.getLaunchIntentForPackage(p);
+                    if (h != null && tryStart(h)) return;
+                }
+                return;
+            }
             case "wellbeing": {
                 Intent w = getPackageManager().getLaunchIntentForPackage("com.google.android.apps.wellbeing");
                 if (w == null) w = getPackageManager().getLaunchIntentForPackage("com.samsung.android.forest");
@@ -651,6 +991,92 @@ public class MainActivity extends Activity {
             return alt != null && tryStart(alt);
         }
 
+        /** Opens an app growing out of the spot you tapped. */
+        @JavascriptInterface
+        public void launchFrom(String p, String c, int x, int y, int w, int h) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(Intent.ACTION_MAIN);
+                i.addCategory(Intent.CATEGORY_LAUNCHER);
+                i.setComponent(new ComponentName(p, c));
+                i.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                if (startFrom(i, x, y, w, h)) return;
+                Intent alt = getPackageManager().getLaunchIntentForPackage(p);
+                if (alt != null && startFrom(alt, x, y, w, h)) return;
+                send("launchfail");
+            });
+        }
+
+        @JavascriptInterface
+        public void lockScreen() {
+            runOnUiThread(() -> {
+                LockService s = LockService.instance;
+                if (s == null || !s.lock()) openPage("lock");
+            });
+        }
+
+        @JavascriptInterface
+        public String nextEvent() {
+            return nextEventJson();
+        }
+
+        @JavascriptInterface
+        public void openEvent(String id) {
+            runOnUiThread(() -> {
+                try {
+                    Uri u = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, Long.parseLong(id));
+                    if (!tryStart(new Intent(Intent.ACTION_VIEW, u))) openPage("calendar");
+                } catch (Exception e) {
+                    openPage("calendar");
+                }
+            });
+        }
+
+        /** Last weather we have; asks for a fresh one every 30 minutes (Ticker gets a 'weather' event when it lands). */
+        @JavascriptInterface
+        public String weather() {
+            if (System.currentTimeMillis() - weatherAt > 30 * 60000L) runOnUiThread(MainActivity.this::fetchWeather);
+            return weatherJson.isEmpty() ? "{}" : weatherJson;
+        }
+
+        @JavascriptInterface
+        public String steps() {
+            try {
+                JSONObject o = new JSONObject();
+                SensorManager sm = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
+                if (sm == null || sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) == null) o.put("why", "none");
+                else if (!stepsAllowed()) o.put("why", "perm");
+                else o.put("n", Math.max(0, stepsToday));
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public String dataUse() {
+            return dataUseJson();
+        }
+
+        @JavascriptInterface
+        public void askPerm(String kind) {
+            String perm = permFor(kind);
+            if (perm == null) return;
+            runOnUiThread(() -> {
+                if (granted(perm)) {
+                    send("perm");
+                    return;
+                }
+                SharedPreferences sp = getSharedPreferences("asked", MODE_PRIVATE);
+                if (sp.getBoolean(kind, false) && !shouldShowRequestPermissionRationale(perm)) {
+                    // Android won't ask again, so open Ticker's app page where it can be turned on.
+                    start(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    return;
+                }
+                sp.edit().putBoolean(kind, true).apply();
+                requestPermissions(new String[] { perm }, 31);
+            });
+        }
+
         @JavascriptInterface
         public String status() {
             JSONObject o = new JSONObject();
@@ -685,6 +1111,10 @@ public class MainActivity extends Activity {
                 o.put("notif", hasNotif());
                 o.put("contacts", hasContacts());
                 o.put("isDefault", isDefaultHome());
+                o.put("calendar", granted(Manifest.permission.READ_CALENDAR));
+                o.put("location", granted(Manifest.permission.ACCESS_COARSE_LOCATION));
+                o.put("activity", stepsAllowed());
+                o.put("lock", lockOn());
             } catch (Exception e) {
                 // leave the rest out
             }
@@ -847,17 +1277,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void openNotif(String key) {
+        public void openNotif(String key, int x, int y, int w, int h) {
             runOnUiThread(() -> {
                 StatusBarNotification s = NotifCounter.find(key);
                 if (s == null) return;
                 Notification n = s.getNotification();
-                if (sendPending(n.contentIntent)) {
+                if (sendPending(n.contentIntent, x, y, w, h)) {
                     if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) NotifCounter.dismiss(key);
                     return;
                 }
                 Intent li = getPackageManager().getLaunchIntentForPackage(s.getPackageName());
-                if (li != null) start(li);
+                if (li != null) startFrom(li, x, y, w, h);
             });
         }
 
@@ -949,13 +1379,13 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void mediaOpen() {
+        public void mediaOpen(int x, int y, int w, int h) {
             runOnUiThread(() -> {
                 MediaController c = controller != null ? controller : pickController();
                 if (c == null) return;
-                if (sendPending(c.getSessionActivity())) return;
+                if (sendPending(c.getSessionActivity(), x, y, w, h)) return;
                 Intent li = getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-                if (li != null) start(li);
+                if (li != null) startFrom(li, x, y, w, h);
             });
         }
 
