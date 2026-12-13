@@ -11,11 +11,13 @@ import android.app.PendingIntent;
 import android.app.RemoteInput;
 import android.app.SearchManager;
 import android.app.usage.UsageEvents;
+import android.app.usage.UsageStats;
 import android.app.usage.UsageStatsManager;
 import android.app.usage.NetworkStats;
 import android.app.usage.NetworkStatsManager;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.SharedPreferences;
 import android.content.ComponentName;
@@ -119,6 +121,8 @@ public class MainActivity extends Activity {
     private static String hourlyJson = "{}";
     private static long hourlyAt = 0;
     private static volatile boolean hourlyBusy = false;
+    private static String idleJson = "{}";
+    private static long idleAt = 0;
     private CancellationSignal authCancel;
     private static final int KEEP_BACKUPS = 7;
     private WebView web;
@@ -301,6 +305,13 @@ public class MainActivity extends Activity {
 
     protected void send(String name) {
         if (web != null) web.evaluateJavascript("window.T&&T.event('" + name + "')", null);
+    }
+
+    // Clipboard magic: the screen checks for a new copy once Ticker has focus (Android only allows it then).
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && !isLock()) send("focus");
     }
 
     // ---- Private apps: fingerprint, face or the phone's PIN ------------------------------
@@ -2158,6 +2169,80 @@ public class MainActivity extends Activity {
         public String backup(String json) {
             if (json == null || json.length() > 1024 * 1024) return "";
             return writeBackup(json);
+        }
+
+        /** When the clipboard last changed, without reading it (reading shows Android's "pasted" note). 0 if unknown. */
+        @JavascriptInterface
+        public long clipStamp() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipDescription d = cm == null ? null : cm.getPrimaryClipDescription();
+                if (d == null) return 0;
+                if (!d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && !d.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML) && !d.hasMimeType(ClipDescription.MIMETYPE_TEXT_URILIST)) return 0;
+                return d.getTimestamp();
+            } catch (Exception e) {
+                return 0;
+            }
+        }
+
+        /** The copied text, at most 500 characters. Only asked for after a new copy. */
+        @JavascriptInterface
+        public String clipText() {
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                ClipData c = cm == null ? null : cm.getPrimaryClip();
+                if (c == null || c.getItemCount() == 0) return "";
+                CharSequence t = c.getItemAt(0).coerceToText(MainActivity.this);
+                if (t == null) return "";
+                String s = t.toString();
+                return s.length() > 500 ? s.substring(0, 500) : s;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        /** Opens a web link, a map search (geo:) or a new email (mailto:). Nothing else. */
+        @JavascriptInterface
+        public void openUri(String u) {
+            if (u == null) return;
+            Uri uri = Uri.parse(u);
+            String sc = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
+            if (!sc.equals("https") && !sc.equals("http") && !sc.equals("geo") && !sc.equals("mailto")) return;
+            runOnUiThread(() -> start(new Intent(sc.equals("mailto") ? Intent.ACTION_SENDTO : Intent.ACTION_VIEW, uri)));
+        }
+
+        /** Days since each app was last opened (or installed, if later), for dusty apps. Worked out once an hour. */
+        @JavascriptInterface
+        public String idle() {
+            if (!hasUsage()) return "{}";
+            long now = System.currentTimeMillis();
+            if (now - idleAt < 3600000L) return idleJson;
+            try {
+                UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+                Map<String, UsageStats> used = usm.queryAndAggregateUsageStats(now - 400L * 86400000L, now);
+                PackageManager pm = getPackageManager();
+                Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                JSONObject o = new JSONObject();
+                for (ResolveInfo r : pm.queryIntentActivities(main, 0)) {
+                    String p = r.activityInfo.packageName;
+                    if (o.has(p)) continue;
+                    long last = 0;
+                    UsageStats u = used == null ? null : used.get(p);
+                    if (u != null) last = u.getLastTimeUsed();
+                    try {
+                        last = Math.max(last, pm.getPackageInfo(p, 0).firstInstallTime);
+                    } catch (Exception e) {
+                        // keep what we have
+                    }
+                    long days = last <= 0 ? 365 : (now - last) / 86400000L;
+                    o.put(p, (int) Math.max(0, Math.min(365, days)));
+                }
+                idleJson = o.toString();
+                idleAt = now;
+            } catch (Exception e) {
+                // no usage records
+            }
+            return idleJson;
         }
 
         @JavascriptInterface

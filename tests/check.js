@@ -513,4 +513,49 @@ test('living themes: holidays, birthday, weather and evenings', () => {
   assert.strictEqual(C.defaults().depth, true);
 });
 
+test('draw to open: shapes match their own kind, any size, either direction', () => {
+  const seg = (pts) => pts.flatMap((q, i, arr) => (i ? Array.from({ length: 12 }, (_, k) => [arr[i - 1][0] + (q[0] - arr[i - 1][0]) * (k + 1) / 12, arr[i - 1][1] + (q[1] - arr[i - 1][1]) * (k + 1) / 12]) : [q]));
+  const circle = (r, start) => Array.from({ length: 48 }, (_, i) => { const a = start + i / 47 * Math.PI * 2; return [200 + r * Math.cos(a), 300 + r * Math.sin(a)]; });
+  const Z = (s) => seg([[0, 0], [s, 0], [0, s], [s, s]]);
+  const check = (s) => seg([[0, s * 0.5], [s * 0.35, s], [s * 1.1, -s * 0.1]]);
+  const L = (s) => seg([[0, 0], [0, s], [s * 0.7, s]]);
+  const shapes = [{ p: 'loop', pts: C.inkShape(circle(80, 0)) }, { p: 'zig', pts: C.inkShape(Z(120)) }, { p: 'tick', pts: C.inkShape(check(100)) }, { p: 'ell', pts: C.inkShape(L(100)) }];
+  assert.strictEqual(shapes[0].pts.length, C.INK_N);
+  assert.strictEqual(C.inkMatch(circle(140, 2.2), shapes).p, 'loop', 'a loop started somewhere else, bigger');
+  assert.strictEqual(C.inkMatch(Z(60), shapes).p, 'zig');
+  assert.strictEqual(C.inkMatch(Z(60).reverse(), shapes).p, 'zig', 'drawn backwards');
+  assert.strictEqual(C.inkMatch(check(220), shapes).p, 'tick');
+  assert.strictEqual(C.inkMatch(L(50), shapes).p, 'ell');
+  assert.strictEqual(C.inkMatch(seg([[0, 0], [100, 100], [0, 100], [100, 0]]), shapes), null, 'an hourglass is none of them');
+  assert.strictEqual(C.inkMatch([[1, 1]], shapes), null);
+  const st = C.load(JSON.stringify({ draw: [{ p: 'com.a', pts: shapes[0].pts }, { p: 'com.a', pts: shapes[1].pts }, { p: 'bad pkg', pts: shapes[1].pts }, { p: 'com.b', pts: [[0, 0]] }, { p: 'com.c', pts: shapes[0].pts.map(() => [0, 999]) }] }));
+  assert.deepStrictEqual(st.draw.map((x) => x.p), ['com.a']);
+});
+
+test('clipboard magic knows packages, links, emails, numbers and addresses', () => {
+  assert.strictEqual(C.clipKind('1Z999AA10123456784').carrier, 'UPS');
+  assert.strictEqual(C.clipKind('TBA123456789012').carrier, 'Amazon');
+  assert.strictEqual(C.clipKind('9400 1000 0000 0000 0000 00').carrier, 'USPS');
+  assert.strictEqual(C.clipKind('123456789012').carrier, 'FedEx');
+  assert.ok(C.clipKind('1Z999AA10123456784').url.indexOf('ups.com') > 0);
+  assert.deepStrictEqual(C.clipKind('www.kenworth.com'), { kind: 'link', url: 'https://www.kenworth.com', host: 'kenworth.com' });
+  assert.strictEqual(C.clipKind('https://example.com/a?b=1').host, 'example.com');
+  assert.strictEqual(C.clipKind('sam@example.com').kind, 'email');
+  assert.strictEqual(C.clipKind('(317) 555-0142').kind, 'phone');
+  assert.strictEqual(C.clipKind('+44 20 7946 0958').kind, 'phone');
+  assert.strictEqual(C.clipKind('4410 W 16th St, Indianapolis, IN 46222').kind, 'place');
+  assert.strictEqual(C.clipKind('hello there'), null);
+  assert.strictEqual(C.clipKind('12345'), null);
+  assert.strictEqual(C.clipKind('a'.repeat(400)), null);
+});
+
+test('dust levels, moon speed and the new switches', () => {
+  assert.deepStrictEqual([0, 29, 30, 59, 60, 89, 90, 365].map(C.dustLevel), [0, 0, 1, 1, 2, 2, 3, 3]);
+  assert.ok(C.orbitSecs(60000) > C.orbitSecs(2 * 3600000) && C.orbitSecs(2 * 3600000) > C.orbitSecs(9 * 3600000));
+  const d = C.defaults();
+  assert.deepStrictEqual([d.dust, d.moons, d.clip, d.draw], [true, true, true, []]);
+  const s = C.load(JSON.stringify({ dust: false, moons: false, clip: false }));
+  assert.deepStrictEqual([s.dust, s.moons, s.clip], [false, false, false]);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

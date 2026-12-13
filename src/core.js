@@ -41,6 +41,10 @@
       pause: { apps: [], secs: 5 },
       living: { holidays: true, weather: true, evening: true, bday: '' },
       depth: true,
+      draw: [],
+      dust: true,
+      moons: true,
+      clip: true,
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -159,6 +163,17 @@
       if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31) s.living.bday = b;
     }
     if (d.depth === false) s.depth = false;
+    ['dust', 'moons', 'clip'].forEach((k) => { if (d[k] === false) s[k] = false; });
+    if (Array.isArray(d.draw)) {
+      const seen = {};
+      d.draw.forEach((x) => {
+        if (!x || !isPkg(x.p) || seen[x.p] || !Array.isArray(x.pts) || x.pts.length !== INK_N || s.draw.length >= 40) return;
+        const ok = x.pts.every((q) => Array.isArray(q) && q.length === 2 && q.every((v) => typeof v === 'number' && isFinite(v) && Math.abs(v) <= 100));
+        if (!ok) return;
+        seen[x.p] = true;
+        s.draw.push({ p: x.p, pts: x.pts.map((q) => [Math.round(q[0] * 10) / 10, Math.round(q[1] * 10) / 10]) });
+      });
+    }
     if (d.pause && typeof d.pause === 'object') {
       s.pause = { apps: pkgList(d.pause.apps, 100), secs: [3, 5, 10].indexOf(d.pause.secs) >= 0 ? d.pause.secs : 5 };
     }
@@ -976,6 +991,117 @@
     return Math.round(Math.max(up, down) * 100) / 100;
   }
 
+  // ---- draw to open: a small one-stroke shape matcher ----------------------------------------
+  // A stroke is spaced out to 32 even points, scaled to fit 100 (keeping its proportions) and
+  // centered. Two shapes match when their points are close on average, drawn either direction.
+  const INK_N = 32;
+  function inkLength(pts) {
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) d += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    return d;
+  }
+  function inkResample(pts, n) {
+    const step = inkLength(pts) / (n - 1);
+    if (!(step > 0)) return null;
+    const src = pts.map((q) => [q[0], q[1]]);
+    const out = [[src[0][0], src[0][1]]];
+    let acc = 0;
+    for (let i = 1; i < src.length; i++) {
+      const d = Math.hypot(src[i][0] - src[i - 1][0], src[i][1] - src[i - 1][1]);
+      if (acc + d >= step && d > 0) {
+        const t = (step - acc) / d;
+        const q = [src[i - 1][0] + t * (src[i][0] - src[i - 1][0]), src[i - 1][1] + t * (src[i][1] - src[i - 1][1])];
+        out.push(q);
+        src.splice(i, 0, q);
+        acc = 0;
+      } else acc += d;
+    }
+    while (out.length < n) out.push([src[src.length - 1][0], src[src.length - 1][1]]);
+    return out.slice(0, n);
+  }
+  function inkShape(pts) {
+    if (!Array.isArray(pts) || pts.length < 2) return null;
+    const r = inkResample(pts, INK_N);
+    if (!r) return null;
+    let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+    r.forEach((q) => { x0 = Math.min(x0, q[0]); y0 = Math.min(y0, q[1]); x1 = Math.max(x1, q[0]); y1 = Math.max(y1, q[1]); });
+    const size = Math.max(x1 - x0, y1 - y0) || 1;
+    let cx = 0;
+    let cy = 0;
+    r.forEach((q) => { cx += q[0]; cy += q[1]; });
+    cx /= r.length;
+    cy /= r.length;
+    return r.map((q) => [Math.round((q[0] - cx) / size * 1000) / 10, Math.round((q[1] - cy) / size * 1000) / 10]);
+  }
+  const inkClosed = (q) => Math.hypot(q[0][0] - q[INK_N - 1][0], q[0][1] - q[INK_N - 1][1]) < 22;
+  function inkDistance(a, b) {
+    const one = (bb) => { let d = 0; for (let i = 0; i < INK_N; i++) d += Math.hypot(a[i][0] - bb[i][0], a[i][1] - bb[i][1]); return d / INK_N; };
+    let best = Math.min(one(b), one(b.slice().reverse()));
+    // A loop (like a circle) can start anywhere on it: try every starting point.
+    if (inkClosed(a) && inkClosed(b)) {
+      const ring = b.slice(0, INK_N - 1);
+      for (let k = 1; k < INK_N - 1; k++) {
+        const r = ring.slice(k).concat(ring.slice(0, k));
+        r.push(r[0]);
+        best = Math.min(best, one(r), one(r.slice().reverse()));
+      }
+    }
+    return best;
+  }
+  const INK_MATCH = 15;
+  // The saved shape a drawn stroke matches best, or null when none is close enough.
+  function inkMatch(stroke, shapes) {
+    const a = inkShape(stroke);
+    if (!a) return null;
+    let best = null;
+    (shapes || []).forEach((x) => {
+      if (!x || !Array.isArray(x.pts) || x.pts.length !== INK_N) return;
+      const d = inkDistance(a, x.pts);
+      if (!best || d < best.d) best = { p: x.p, d: Math.round(d * 10) / 10 };
+    });
+    return best && best.d <= INK_MATCH ? best : null;
+  }
+
+  // ---- clipboard magic: what you just copied, and what to do with it -------------------------
+  function clipKind(text) {
+    const t = String(text || '').trim();
+    if (!t || t.length > 300) return null;
+    const one = t.replace(/\s+/g, ' ');
+    const bare = one.replace(/[\s-]/g, '').toUpperCase();
+    const track = (carrier, url) => ({ kind: 'track', carrier: carrier, id: bare, url: url + encodeURIComponent(bare) });
+    if (/^1Z[0-9A-Z]{16}$/.test(bare)) return track('UPS', 'https://www.ups.com/track?tracknum=');
+    if (/^TBA\d{12}$/.test(bare)) return track('Amazon', 'https://track.amazon.com/tracking/');
+    if (/^9[1-5]\d{18,24}$/.test(bare) || /^[A-Z]{2}\d{9}US$/.test(bare)) return track('USPS', 'https://tools.usps.com/go/TrackConfirmAction?tLabels=');
+    if (/^(\d{12}|\d{15}|\d{20}|\d{22})$/.test(bare)) return track('FedEx', 'https://www.fedex.com/fedextrack/?trknbr=');
+    let m = one.match(/^(https?:\/\/[^\s]+)$/i) || one.match(/^(www\.[^\s]+\.[a-z]{2,}[^\s]*)$/i);
+    if (m) {
+      const url = /^https?:/i.test(m[1]) ? m[1] : 'https://' + m[1];
+      const host = url.replace(/^https?:\/\//i, '').split(/[\/?#]/)[0].replace(/^www\./i, '');
+      return { kind: 'link', url: url, host: host };
+    }
+    if (/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(one)) return { kind: 'email', to: one };
+    const digits = one.replace(/\D/g, '');
+    if (/^\+?[\d\s().-]{7,20}$/.test(one) && (digits.length === 10 || (digits.length === 11 && digits.charAt(0) === '1') || (one.charAt(0) === '+' && digits.length >= 8 && digits.length <= 15))) {
+      return { kind: 'phone', num: one };
+    }
+    if (/^\d{1,6}\s+[A-Za-z0-9.'#\- ]{2,60}?\s(st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|hwy|highway|cir|circle|ter|terrace|trl|trail|pike)\b\.?/i.test(one)) {
+      return { kind: 'place', q: one };
+    }
+    return null;
+  }
+
+  // ---- dusty apps: 1 after a month unopened, 2 after two, 3 (cobwebs) after three ---------------
+  function dustLevel(days) {
+    const d = Number(days);
+    if (!(d >= 30)) return 0;
+    return d >= 90 ? 3 : d >= 60 ? 2 : 1;
+  }
+  // How fast notification moons orbit (seconds per turn): faster the longer the oldest one waits.
+  function orbitSecs(age) {
+    const a = Number(age) || 0;
+    return a > 4 * 3600000 ? 2.6 : a > 3600000 ? 4.5 : a > 600000 ? 8 : 13;
+  }
+
   // Remember a search: newest first, no repeats, six at most.
   function addRecent(list, q) {
     q = String(q || '').trim().slice(0, 60);
@@ -984,6 +1110,7 @@
   }
 
   const Core = {
+    INK_N, INK_MATCH, inkShape, inkDistance, inkMatch, inkLength, clipKind, dustLevel, orbitSecs,
     command, fuzzy, near, forNow, logHour, holiday, dressTheme, sky, dusk, easter,
     SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,
     defaults, load, key, isApp, isFolder, uniqueApps, sortApps, guessGroup, seed, prune,

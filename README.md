@@ -41,6 +41,16 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
 - **For now** (on the edge, after Pinned) fills the ring with the apps you usually open around this time of day.
   It learns from Android's record of the last two weeks (with App usage on) and from what you open in Ticker.
   Don't want it? **+ Edge groups** takes it off.
+- **Draw to open:** draw a shape on an empty part of the home screen (a Z, a loop, a check mark) to open its app.
+  Give an app a shape in Edit › **Draw to open**: draw it once on the pad and save. It works at any size and in either
+  direction. Straight swipes up and down still open All apps and the Inbox, so shapes can't be a straight up-down line.
+- **Notification moons:** new notifications orbit their app on the wheel as little moons (up to 5, then +more).
+  The longer the oldest one waits, the faster they go. Gear › Notification moons switches back to number badges.
+- **Clipboard magic:** copy a tracking number (UPS, FedEx, USPS, Amazon), a link, an email address, a phone number or
+  a street address, then go home: a card offers **Track**, **Open**, **Email**, **Call/Text** or **Go**. Android shows
+  its own "pasted from your clipboard" note when Ticker reads a new copy. Gear › Clipboard magic turns it off.
+- **Dusty apps:** apps you haven't opened in a month gather dust, two months more dust, three months cobwebs.
+  Opening one clears it. Gear › **Dusty apps** lists them with **Hide** and **Uninstall** (needs App usage).
 - **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
 - **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
   Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply

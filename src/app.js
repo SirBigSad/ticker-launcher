@@ -67,6 +67,11 @@
     eye: 'M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z',
     leaf: 'M5 19c0-8 6-14 15-14 0 9-6 15-14 15 M5 19l7-7',
     finger: 'M7 11a5 5 0 0 1 10 0v2 M12 11v4c0 2-.6 4-2 5.5 M9.5 13.5c0 2.5-.7 4.5-2 6 M14.5 13c0 3-.5 5.5-1.5 7.5 M4.5 9a8 8 0 0 1 15 0 M17 16.5c-.2 1.3-.6 2.5-1 3.5',
+    pkg: 'M3 7.5l9-4.5 9 4.5v9l-9 4.5-9-4.5z M3 7.5l9 4.5 9-4.5 M12 12v9 M7.5 5.2l9 4.6',
+    nav: 'M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z M12 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4z',
+    mail: 'M3 6h18v12H3z M3 7l9 6 9-6',
+    squiggle: 'M3 15c2-6 5-6 6 0s4 6 6 0 4-6 6 0',
+    dust: 'M4 18h16 M6 14l2-2 M11 13l1-3 M16 14l2-2 M8 9l1-2 M14 9l2-2',
     palette: 'M12 3a9 9 0 1 0 0 18c1.2 0 2-1 2-2s-.6-1.6-.6-2.4c0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01 M17 11h.01'
   };
   const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png';
@@ -137,6 +142,9 @@
   }
   function logLaunch(p) {
     try { localStorage.setItem(HOURS, JSON.stringify(C.logHour(launchLog(), p, new Date().getHours()))); } catch (e) { /* storage full */ }
+    opensCache = readOpens();
+    opensCache[p] = Date.now();
+    try { localStorage.setItem(LASTOPEN, JSON.stringify(opensCache)); } catch (e) { /* storage full */ }
   }
   const nowApps = () => C.forNow(hourly, launchLog(), new Date().getHours(), apps, 10);
   const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
@@ -149,11 +157,37 @@
     mediaAt = Date.now();
   }
   let hourly = {};
+  let idle = {};        // days since each app was last opened, from Android
+  let opensCache = {};  // when Ticker last opened each app
+  let ages = {};        // the oldest waiting notification of each app
+  const LASTOPEN = 'ticker.lastopen';
+  function readOpens() {
+    try { return JSON.parse(localStorage.getItem(LASTOPEN) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function loadAges() {
+    ages = {};
+    if (!status.notif || !state.moons) return;
+    const d = ask('inbox', []);
+    (Array.isArray(d) ? d : []).forEach((g) => {
+      if (!g || !g.p || !Array.isArray(g.items)) return;
+      g.items.forEach((n) => { const t = Number(n && n.t) || 0; if (t && (!ages[g.p] || t < ages[g.p])) ages[g.p] = t; });
+    });
+  }
+  function idleDays(p) {
+    if (!state.dust || p === C.SELF || !Object.prototype.hasOwnProperty.call(idle, p)) return 0;
+    let d = Number(idle[p]) || 0;
+    const lo = Number(opensCache[p]) || 0;
+    if (lo) d = Math.min(d, Math.floor((Date.now() - lo) / 86400000));
+    return d;
+  }
   let weatherNow = {};
   function loadLive() {
     status = ask('status', {}) || {};
     usage = status.usage ? ask('usage', {}) || {} : {};
     hourly = status.usage ? ask('hourly', {}) || {} : {};
+    idle = status.usage && state.dust ? ask('idle', {}) || {} : {};
+    opensCache = readOpens();
+    loadAges();
     weatherNow = status.location ? ask('weather', {}) || {} : {};
     notifs = status.notif ? ask('notifs', {}) || {} : {};
     loadMedia();
@@ -198,10 +232,15 @@
     return '<span class="bub uic" aria-hidden="true"><span class="rim"></span>' + inner + '</span>';
   }
   function bub(a, l) {
-    if (unified() && state.glyph[a.p] !== 'own') return uicon(a, l);
-    return '<span class="bub" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
-      '<img src="' + esc(iconUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.remove()"></span>';
+    const h = unified() && state.glyph[a.p] !== 'own' ? uicon(a, l)
+      : '<span class="bub" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
+        '<img src="' + esc(iconUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.remove()"></span>';
+    const lv = C.dustLevel(idleDays(a.p));
+    if (!lv) return h;
+    // Dust settles on apps you haven't opened in a month; cobwebs after three.
+    return h.replace('class="bub', 'class="bub dust' + lv).replace(/<\/span>$/, '<span class="dustl"></span>' + (lv === 3 ? COBWEB : '') + '</span>');
   }
+  const COBWEB = '<svg class="web" viewBox="0 0 40 40" aria-hidden="true"><path d="M1 1L38 9 M1 1L30 22 M1 1L20 32 M1 1L8 38 M13 4C14 10 12 12 6 13 M22 6C24 14 20 20 11 22 M30 8C33 18 27 28 15 30 M36 9C38 22 30 33 18 36"/></svg>';
   function folderBub(f) {
     const kids = f.apps.slice(0, 4);
     if (unified()) {
@@ -252,6 +291,116 @@
     themeShown = key;
     $('pattern').innerHTML = state.theme.pattern ? C.pattern(t, window.innerWidth).map((p) =>
       '<svg width="' + p.size + '" height="' + p.size + '" viewBox="0 0 24 24" style="left:' + p.x + 'px;top:' + p.y + 'px;opacity:' + p.op + ';transform:rotate(' + p.rot + 'deg)">' + p.inner + '</svg>').join('') : '';
+  }
+
+  // ---- draw to open ---------------------------------------------------------------------
+  // A saved shape as a small picture, with a dot where you start drawing it.
+  function inkSvg(pts, size, cls) {
+    if (!pts) return '';
+    const d = 'M' + pts.map((q) => q[0] + ' ' + q[1]).join(' L');
+    return '<svg class="' + (cls || 'inks') + '" width="' + size + '" height="' + size + '" viewBox="-62 -62 124 124" aria-hidden="true"><path d="' + d + '"/>' +
+      '<circle cx="' + pts[0][0] + '" cy="' + pts[0][1] + '" r="7"/></svg>';
+  }
+  const shapeOf = (p) => state.draw.find((x) => x.p === p);
+  const drawPath = (pts) => (pts.length ? 'M' + pts.map((q) => Math.round(q[0]) + ' ' + Math.round(q[1])).join(' L') : '');
+  function inkStart() {
+    const ink = $('ink');
+    ink.classList.remove('ok', 'miss', 'fade');
+    ink.hidden = false;
+  }
+  function inkDraw(pts) { $('inkp').setAttribute('d', drawPath(pts)); }
+  function inkEnd(cls) {
+    const ink = $('ink');
+    ink.classList.add(cls);
+    setTimeout(() => ink.classList.add('fade'), cls === 'ok' ? 260 : 420);
+    setTimeout(() => { ink.hidden = true; ink.classList.remove('ok', 'miss', 'fade'); $('inkp').setAttribute('d', ''); $('inklab').innerHTML = ''; }, 900);
+  }
+  function padDone(path) {
+    const sh = ui.sheet;
+    if (!sh || sh.type !== 'ink') return;
+    sh.note = '';
+    if (C.inkLength(path) < 80) { sh.note = 'Draw a bigger shape, in one stroke.'; renderSheet(); return; }
+    const p0 = path[0];
+    const p1 = path[path.length - 1];
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) / C.inkLength(path) > 0.9 && Math.abs(p1[1] - p0[1]) > Math.abs(p1[0] - p0[0]) * 1.3) {
+      sh.note = 'A straight line up or down is a swipe on the home screen. Try a curve or a corner.';
+      renderSheet();
+      return;
+    }
+    sh.draft = C.inkShape(path);
+    buzz('tick');
+    renderSheet();
+  }
+  let inkHinted = false;
+  function runInk(path) {
+    const m = C.inkMatch(path, state.draw.filter((x) => byPkg[x.p] && !isHidden(x.p)));
+    if (!m) {
+      inkEnd('miss');
+      buzz('tick');
+      toast(inkHinted ? 'No app has that shape' : 'No app has that shape. Hold an app › Edit › Draw to open');
+      inkHinted = true;
+      return;
+    }
+    const a = byPkg[m.p];
+    let cx = 0;
+    let cy = 0;
+    path.forEach((q) => { cx += q[0]; cy += q[1]; });
+    cx = Math.round(cx / path.length);
+    cy = Math.round(cy / path.length);
+    $('inklab').innerHTML = '<span class="inklab" style="left:' + cx + 'px;top:' + cy + 'px">' + bub(a, a.l) + '<b>' + esc(a.l) + '</b></span>';
+    inkEnd('ok');
+    buzz('click');
+    setTimeout(() => launch(a, null), 240);
+  }
+
+  // ---- clipboard magic: copy something and the home screen offers the next step ---------------
+  const CLIPSEEN = 'ticker.clipseen';
+  const CLIP_FOR = 15 * 60000;
+  let clipCard = null;
+  function checkClip() {
+    if (!N || !state.clip) return;
+    const st = Number(call('clipStamp')) || 0;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem(CLIPSEEN)) || 0; } catch (e) { seen = 0; }
+    if (!st || st <= seen) return;
+    try { localStorage.setItem(CLIPSEEN, String(st)); } catch (e) { /* fine */ }
+    if (Date.now() - st > CLIP_FOR) return;
+    const k = C.clipKind(call('clipText') || '');
+    if (!k) return;
+    clipCard = Object.assign({ at: st }, k);
+    renderClip(true);
+    buzz('tick');
+  }
+  function renderClip(fresh) {
+    const el = $('clip');
+    if (!clipCard || !state.clip || ui.editing || Date.now() - clipCard.at > CLIP_FOR) { clipCard = null; el.innerHTML = ''; return; }
+    const c = clipCard;
+    const short = (t, n) => (t.length > n ? t.slice(0, n - 1) + '…' : t);
+    let icon = I.open;
+    let title = '';
+    let sub = '';
+    let btns = '';
+    const go = (w, text, solid) => '<button type="button" class="cgo' + (solid ? ' solid' : '') + '" data-act="clip-go" data-w="' + w + '">' + text + '</button>';
+    if (c.kind === 'track') { icon = I.pkg; title = 'Track your ' + c.carrier + ' package'; sub = c.id; btns = go('open', 'Track', true); }
+    else if (c.kind === 'link') { icon = I.open; title = 'Open the link you copied'; sub = c.host; btns = go('open', 'Open', true); }
+    else if (c.kind === 'email') { icon = I.mail; title = 'Write to ' + c.to; sub = 'New email'; btns = go('open', 'Email', true); }
+    else if (c.kind === 'phone') { icon = I.phone; title = 'Call or text ' + c.num; sub = 'Number you copied'; btns = go('text', 'Text') + go('call', 'Call', true); }
+    else if (c.kind === 'place') { icon = I.nav; title = 'Directions'; sub = c.q; btns = go('open', 'Go', true); }
+    el.innerHTML = '<div class="ccard' + (fresh ? ' drop' : '') + '" role="group" aria-label="From your clipboard"><span class="cico">' + svg(icon, 20, 2) + '</span>' +
+      '<span class="ctx"><small>FROM YOUR CLIPBOARD</small><b>' + esc(short(title, 38)) + '</b><span>' + esc(short(sub, 40)) + '</span></span>' + btns +
+      '<button type="button" class="cx" data-act="clip-x" aria-label="Dismiss">' + svg(I.close, 14, 2.4) + '</button></div>';
+  }
+  function runClip(w) {
+    const c = clipCard;
+    if (!c) return;
+    leftAt = Date.now();
+    if (w === 'call') call('dial', c.num);
+    else if (w === 'text') call('sms', c.num, '');
+    else if (c.kind === 'email') call('openUri', 'mailto:' + c.to);
+    else if (c.kind === 'place') call('openUri', 'geo:0,0?q=' + encodeURIComponent(c.q));
+    else call('openUri', c.url);
+    clipCard = null;
+    renderClip();
   }
 
   // ---- living themes: rain and snow, the evening glow, holiday confetti ---------------------
@@ -446,6 +595,15 @@
         (g === 'pinned' ? 'Pinned' : g === 'now' ? 'For now' : C.CAT_TAG[g]) + '</button>';
     }).join('');
   }
+  // New notifications orbit their app as little moons, faster the longer the oldest has waited.
+  function moonsFor(n, oldest) {
+    if (!n) return '';
+    if (!state.moons) return '<span class="badge">' + n + '</span>';
+    const k = Math.min(n, 5);
+    let h = '<span class="moons" style="--os:' + C.orbitSecs(oldest ? Date.now() - oldest : 0) + 's" aria-hidden="true">';
+    for (let i = 0; i < k; i++) h += '<i style="--a:' + Math.round(i * 360 / k) + 'deg"></i>';
+    return h + '</span>' + (n > 5 ? '<span class="mplus">+' + (n - 5) + '</span>' : '');
+  }
   function itemHtml(it, idx) {
     const rm = ui.editing && (it.kind === 'pin' || it.kind === 'folder')
       ? '<span class="badge rm" data-act="rmring" data-i="' + it.i + '" role="button" aria-label="Take off the wheel">' + svg(I.minus, 12, 3) + '</span>' : '';
@@ -453,12 +611,12 @@
       const f = it.f;
       const n = f.apps.reduce((t, k) => t + countOf(k.p), 0);
       return '<button type="button" class="app" data-act="ring" data-n="' + idx + '" aria-label="' + esc(f.name + ' folder, ' + f.apps.length + ' apps' + (n ? ', ' + n + ' new' : '')) + '">' +
-        '<span style="position:relative">' + folderBub(f) + (rm || (n ? '<span class="badge">' + n + '</span>' : '')) + '</span><span class="lab">' + esc(f.name) + '</span></button>';
+        '<span style="position:relative">' + folderBub(f) + (rm || moonsFor(n, f.apps.reduce((o, k) => (ages[k.p] && (!o || ages[k.p] < o) ? ages[k.p] : o), 0))) + '</span><span class="lab">' + esc(f.name) + '</span></button>';
     }
     const l = label(it.a);
     const n = countOf(it.a.p);
     return '<button type="button" class="app" data-act="ring" data-n="' + idx + '" aria-label="' + esc(l + (n ? ', ' + n + ' new' : '')) + '">' +
-      '<span style="position:relative">' + bub(it.a, l) + (rm || (n ? '<span class="badge">' + n + '</span>' : '')) + '</span><span class="lab">' + esc(l) + '</span></button>';
+      '<span style="position:relative">' + bub(it.a, l) + (rm || moonsFor(n, ages[it.a.p])) + '</span><span class="lab">' + esc(l) + '</span></button>';
   }
   function renderWheel(anim) {
     geo = C.wheel(window.innerWidth, window.innerHeight);
@@ -685,6 +843,7 @@
     applyTheme();
     renderClock();
     renderMedia();
+    renderClip();
     renderTips();
     renderEditbar();
     renderWheel(false);
@@ -1446,14 +1605,47 @@
       const hid = isHidden(a.p);
       const own = state.glyph[a.p];
       const iconSub = own === 'own' ? 'The app’s own icon' : own && GL.G[own] ? 'Your pick' : 'Automatic';
+      const idleD = idleDays(a.p);
+      const shape = shapeOf(a.p);
       h += '<div class="shead">' + bub(a, label(a)) + '<span class="stack"><h3>' + esc(label(a)) + '</h3>' +
-        (state.names[a.p] ? '<span class="ssub">' + esc(full.o) + '</span>' : '') + '</span></div>' +
+        (state.names[a.p] ? '<span class="ssub">' + esc(full.o) + '</span>' : '') +
+        (idleD >= 30 ? '<span class="ssub">Not opened in ' + idleD + ' days</span>' : '') + '</span></div>' +
         srow('s-open', 'Open') +
         srow('s-aname', '<span class="stack"><span>Rename</span><span class="ssub">' + (state.names[a.p] ? 'Your name · was ' + esc(full.o) : 'Give it a name you like') + '</span></span>', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
         srow('s-aicon', '<span class="stack"><span>Change icon</span><span class="ssub">' + iconSub + (unified() ? '' : ' · shows with Glow Pro icons') + '</span></span>', '', '<span class="sub">' + svg(I.palette, 18) + '</span>') +
+        srow('s-ink', '<span class="stack"><span>Draw to open</span><span class="ssub">' + (shape ? 'Draw this on the home screen' : 'Give it a shape to draw on the home screen') + '</span></span>', '',
+          '<span class="sub">' + (shape ? inkSvg(shape.pts, 30) : svg(I.squiggle, 18)) + '</span>') +
         sw('s-apause', 'Mindful pause', state.pause.apps.indexOf(a.p) >= 0, 'A few breaths before it opens') +
         srow('s-ahide', '<span class="stack"><span>' + (hid ? 'Unhide' : 'Hide app') + '</span><span class="ssub">' + (hid ? 'Back in All apps and search' : 'Moves it to Private, behind your fingerprint') + '</span></span>', '', '<span class="sub">' + svg(hid ? I.eye : I.eyeoff, 18) + '</span>') +
         srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'ink') {
+      const a = s.app;
+      const have = shapeOf(a.p);
+      const show = s.draft || (have && have.pts);
+      h += '<h3 class="stitle">Draw to open ' + esc(label(a)) + '</h3>' +
+        '<div class="ssub" style="padding:0 2px 12px">' + (s.draft ? 'Like it? Save it, or draw again.' : have ? 'This is its shape. Draw a new one to change it.' : 'Draw a shape in one stroke, the way you’ll draw it on the home screen. A letter, a zigzag, a loop.') + '</div>' +
+        '<div class="inkpad" id="inkpad">' + (show ? inkSvg(show, 190, 'inkshow') : '') +
+          '<svg class="padsvg" aria-hidden="true"><path id="padd" d=""/></svg>' + (show ? '' : '<span class="phint">' + svg(I.squiggle, 22) + 'Draw here</span>') + '</div>' +
+        (s.note ? '<div class="snote warn">' + esc(s.note) + '</div>' : '') +
+        '<div class="bbtns">' + (have && !s.draft ? '<button type="button" class="bb" data-act="s-inkdel">Remove shape</button>' : '<button type="button" class="bb" data-act="s-inkback">Back</button>') +
+          '<button type="button" class="bb solid" data-act="s-inksave"' + (s.draft ? '' : ' disabled') + '>Save</button></div>';
+    } else if (s.type === 'inks') {
+      const list = state.draw.filter((x) => byPkg[x.p]);
+      h += '<h3 class="stitle">Draw to open</h3><div class="ssub" style="padding:0 2px 12px">Draw a shape on an empty part of the home screen to open its app. ' +
+        'Hold an app › Edit › Draw to open to give it one. Straight swipes up and down still open All apps and the Inbox.</div>' +
+        (list.length ? list.map((x) => { const a = byPkg[x.p]; return srow('s-inkapp', '<span class="pvrow">' + bub(a, a.l) + '<span>' + esc(a.l) + '</span></span>', '', '<span class="sub">' + inkSvg(x.pts, 30) + '</span>', ' data-p="' + esc(x.p) + '"'); }).join('')
+          : '<div class="dempty">No shapes yet.</div>');
+    } else if (s.type === 'dusty') {
+      const seen = {};
+      const list = allApps.filter((a) => !seen[a.p] && (seen[a.p] = true) && idleDays(a.p) >= 30).sort((x, y) => idleDays(y.p) - idleDays(x.p));
+      h += '<h3 class="stitle">Dusty apps</h3><div class="ssub" style="padding:0 2px 12px">Apps you haven’t opened in a month gather dust. After three months, cobwebs. Open one and the dust is gone.</div>' +
+        sw('s-dusttog', 'Show dust', state.dust) +
+        (!status.usage ? srow('s-usage', '<span class="stack"><span>Turn on App usage</span><span class="ssub">Android tells Ticker when you last opened each app</span></span>', '', '<span class="sub go">Turn on</span>') : '') +
+        (state.dust && status.usage ? (list.length ? '<div class="slabel">' + list.length + ' GATHERING DUST</div>' + list.map((a) => '<div class="prow dusty"><span class="pvrow">' + bub(a, a.l) +
+          '<span class="stack"><span>' + esc(a.l) + '</span><span class="ssub">' + (idleDays(a.p) >= 365 ? 'Not opened in a year or more' : idleDays(a.p) + ' days') + '</span></span></span>' +
+          '<button type="button" class="pun" data-act="s-dhide" data-p="' + esc(a.p) + '">Hide</button>' +
+          (a.sys ? '' : '<button type="button" class="pun warn" data-act="s-dun" data-p="' + esc(a.p) + '">Uninstall</button>') + '</div>').join('')
+          : '<div class="dempty">No dust. You use everything you have.</div>') : '');
     } else if (s.type === 'aname') {
       const a = s.app;
       const full = byPkg[a.p] || a;
@@ -1565,6 +1757,13 @@
           '</span></div>' +
         srow('s-lockscreen', '<span class="stack"><span>Lock screen</span><span class="ssub">' + (state.lock.on ? 'On · shows over Samsung’s lock' : 'Off') + '</span></span>', '', '<span class="sub">' + svg('M6.5 10.5h11v9.5h-11z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', 18) + '</span>') +
         srow('s-pause', '<span class="stack"><span>Mindful pause</span><span class="ssub">' + (state.pause.apps.length ? state.pause.apps.length + (state.pause.apps.length === 1 ? ' app' : ' apps') + ' · ' + state.pause.secs + ' second breath' : 'Off. A breath before apps you want to use less') + '</span></span>', '', '<span class="sub">' + svg(I.leaf, 18) + '</span>') +
+        srow('s-inks', '<span class="stack"><span>Draw to open</span><span class="ssub">' + (state.draw.length ? state.draw.length + (state.draw.length === 1 ? ' shape' : ' shapes') : 'Draw a shape on the home screen to open an app') + '</span></span>', '', '<span class="sub">' + svg(I.squiggle, 18) + '</span>') +
+        (() => {
+          const n = state.dust && status.usage ? allApps.filter((a, i, arr) => arr.findIndex((b) => b.p === a.p) === i && idleDays(a.p) >= 30).length : 0;
+          return srow('s-dusty', '<span class="stack"><span>Dusty apps</span><span class="ssub">' + (!state.dust ? 'Off' : !status.usage ? 'Needs App usage' : n ? n + ' gathering dust' : 'No dust') + '</span></span>', '', '<span class="sub">' + svg(I.dust, 18) + '</span>');
+        })() +
+        sw('s-moons', 'Notification moons', state.moons, 'New messages orbit their app, faster the longer they wait') +
+        sw('s-clip', 'Clipboard magic', state.clip, 'Copy a tracking number, address, phone number or link and the home screen offers what’s next') +
         srow('s-hidden', '<span class="stack"><span>Hidden apps</span><span class="ssub">' + (state.hidden.length ? state.hidden.length + ' in Private · All apps › Private' : 'None. Hold an app › Edit › Hide app') + '</span></span>', '', '<span class="sub">' + svg(I.eyeoff, 18) + '</span>') +
         srow('s-edit', 'Edit the wheel', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
         sw('s-tips', 'Gesture tips on the home screen', state.tips) +
@@ -1604,7 +1803,8 @@
       state: {
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
         edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock,
-        names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause, living: state.living, depth: state.depth, nowEdge: true
+        names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause, living: state.living, depth: state.depth, nowEdge: true,
+        draw: state.draw, dust: state.dust, moons: state.moons, clip: state.clip
       }
     });
   }
@@ -1717,6 +1917,7 @@
       case 'rec': ui.query = el.dataset.q; $('q').value = ui.query; renderResults(); $('q').focus(); break;
       case 'res-copy': {
         const v = el.dataset.v;
+        try { localStorage.setItem(CLIPSEEN, String(Date.now() + 3000)); } catch (e) { /* fine */ }
         call('copy', v);
         buzz('click');
         remember(ui.query);
@@ -1731,6 +1932,8 @@
         if (key === 'ticker') openSheet({ type: 'settings' }); else { leftAt = Date.now(); call('openSetting', key); }
         break;
       }
+      case 'clip-go': buzz('click'); runClip(el.dataset.w); break;
+      case 'clip-x': clipCard = null; buzz('tick'); renderClip(); break;
       case 'res-cmd': runCommand(ui.cmds[Number(el.dataset.i) | 0]); break;
       case 'res-note': { remember(ui.query); const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); closeSearch(); break; }
       case 'res-contact': remember(ui.query); call('openContact', String(el.dataset.id), String(el.dataset.key)); closeSearch(); break;
@@ -1849,6 +2052,36 @@
         break;
       }
       case 's-pause': openSheet({ type: 'pause' }); break;
+      case 's-ink': openSheet({ type: 'ink', app: ui.sheet.app }); break;
+      case 's-inks': openSheet({ type: 'inks' }); break;
+      case 's-inkapp': { const a = byPkg[el.dataset.p]; if (a) openSheet({ type: 'ink', app: a, from: 'inks' }); break; }
+      case 's-inkback': openSheet(ui.sheet.from === 'inks' ? { type: 'inks' } : { type: 'info', app: ui.sheet.app }); break;
+      case 's-inksave': {
+        const sh = ui.sheet;
+        if (!sh.draft) break;
+        const clash = state.draw.find((x) => x.p !== sh.app.p && byPkg[x.p] && C.inkDistance(sh.draft, x.pts) < C.INK_MATCH + 3);
+        if (clash) { sh.note = 'Too close to the shape for ' + byPkg[clash.p].l + '. Try something different.'; sh.draft = null; buzz('tick'); renderSheet(); break; }
+        state.draw = state.draw.filter((x) => x.p !== sh.app.p);
+        state.draw.push({ p: sh.app.p, pts: sh.draft });
+        if (state.draw.length > 40) state.draw.shift();
+        save(); buzz('click');
+        toast('Draw it on the home screen to open ' + label(sh.app));
+        openSheet(sh.from === 'inks' ? { type: 'inks' } : { type: 'info', app: sh.app });
+        break;
+      }
+      case 's-inkdel': {
+        const sh = ui.sheet;
+        state.draw = state.draw.filter((x) => x.p !== sh.app.p);
+        save(); buzz('click');
+        openSheet(sh.from === 'inks' ? { type: 'inks' } : { type: 'info', app: sh.app });
+        break;
+      }
+      case 's-dusty': openSheet({ type: 'dusty' }); break;
+      case 's-dusttog': state.dust = !state.dust; save(); buzz('tick'); loadLive(); renderAll(); break;
+      case 's-dhide': { const keep = $('sheet').scrollTop; setHidden(el.dataset.p, true); renderSheet(); $('sheet').scrollTop = keep; break; }
+      case 's-dun': call('uninstall', el.dataset.p); break;
+      case 's-moons': state.moons = !state.moons; save(); buzz('tick'); loadAges(); renderWheel(false); renderSheet(); break;
+      case 's-clip': state.clip = !state.clip; save(); buzz('tick'); if (!state.clip) { clipCard = null; renderClip(); } renderSheet(); break;
       case 's-pausesecs': state.pause.secs = Number(el.dataset.v) || 5; save(); buzz('click'); renderSheet(); break;
       case 's-pauseapp': { const keep = $('sheet').scrollTop; togglePause(el.dataset.p); renderSheet(); $('sheet').scrollTop = keep; break; }
       case 's-pausesoc': {
@@ -1906,7 +2139,18 @@
     const noteEl = e.target.closest('.ntfg[data-swipe]');
     const cardEl = !noteEl && e.target.closest('.mcard');
     const holdEl = e.target.closest('[data-hold]');
-    pt = { x0: x, y0: y, x: x, y: y, t0: Date.now(), moved: false, kind: 'screen', el: null, off0: ui.offset };
+    const padEl = e.target.closest('#inkpad');
+    pt = { x0: x, y0: y, x: x, y: y, t0: Date.now(), moved: false, kind: 'screen', el: null, off0: ui.offset, path: [[x, y]] };
+    if (padEl) {
+      const r = padEl.getBoundingClientRect();
+      pt.kind = 'pad';
+      pt.el = padEl;
+      pt.r = r;
+      pt.path = [[x - r.left, y - r.top]];
+      padEl.classList.add('drawing');
+      $('padd').setAttribute('d', '');
+      return;
+    }
     if (noteEl) { pt.kind = 'note'; pt.el = noteEl; return; }
     if (cardEl) { pt.kind = 'media'; pt.el = cardEl; return; }
     if (trayEl) { pt.kind = 'tray'; pt.el = trayEl; return; }
@@ -1958,6 +2202,22 @@
     const far = Math.hypot(dx, dy) > 10;
     if (far && !pt.moved) { pt.moved = true; if (pt.kind !== 'hold' && pt.kind !== 'drag') clearHold(); }
     if (pt.kind === 'hold' || pt.kind === 'petals') { hotPetal(x, y); return; }
+    if (pt.kind === 'pad') {
+      const last = pt.path[pt.path.length - 1];
+      const q = [x - pt.r.left, y - pt.r.top];
+      if (Math.hypot(q[0] - last[0], q[1] - last[1]) >= 2) { pt.path.push(q); $('padd').setAttribute('d', drawPath(pt.path)); }
+      return;
+    }
+    if (pt.kind === 'screen' && state.draw.length && !ui.drawer && !ui.inbox && !ui.search && !ui.sheet && !ui.editing && !ui.pause) {
+      const last = pt.path[pt.path.length - 1];
+      if (Math.hypot(x - last[0], y - last[1]) >= 3) pt.path.push([x, y]);
+      if (!pt.ink) {
+        const len = C.inkLength(pt.path);
+        // A curve, or a stroke that isn't heading straight up or down, is a drawing rather than a swipe.
+        if (len > 40 && (Math.hypot(dx, dy) / len < 0.9 || (Math.abs(dx) > Math.abs(dy) && len > 60))) { pt.ink = true; inkStart(); }
+      }
+      if (pt.ink) { inkDraw(pt.path); swallowAt = Date.now(); }
+    }
     if (pt.kind === 'drag') { moveDrag(x, y); return; }
     if (pt.kind === 'tray' && far) {
       if (Math.abs(dy) > Math.abs(dx) && dy > 0) {
@@ -2014,7 +2274,23 @@
       return;
     }
     if (p.kind === 'drag') { endDrag(); return; }
+    if (p.kind === 'pad') { p.el.classList.remove('drawing'); padDone(p.path); return; }
     if (p.kind === 'wheel' && p.moved) { settleRing(ui.offset); return; }
+    if (p.kind === 'screen' && state.draw.length && p.path.length > 4 && !ui.drawer && !ui.inbox && !ui.search && !ui.sheet && !ui.editing) {
+      const ddx = e.clientX - p.x0;
+      const ddy = e.clientY - p.y0;
+      const len = C.inkLength(p.path);
+      const vertical = Math.abs(ddy) > 70 && Math.abs(ddy) > Math.abs(ddx) * 1.3 && Date.now() - p.t0 < 700;
+      const straight = Math.hypot(ddx, ddy) / (len || 1) > 0.9;
+      if (!(vertical && straight) && len > 110 && (p.ink || !vertical)) {
+        swallowAt = Date.now();
+        if (!p.ink) inkStart();
+        inkDraw(p.path);
+        runInk(p.path);
+        return;
+      }
+      if (p.ink) inkEnd('miss');
+    }
     if ((p.kind === 'note' || p.kind === 'media') && p.on) {
       if (p.past && p.kind === 'note') dismissNote(p.el);
       else if (p.past && p.kind === 'media') hideMedia(p.el, p.dx < 0 ? -1 : 1);
@@ -2041,6 +2317,8 @@
     const p = pt;
     pt = null;
     clearHold();
+    if (p && p.ink) inkEnd('miss');
+    if (p && p.kind === 'pad') p.el.classList.remove('drawing');
     if (p && p.kind === 'drag') endDrag();
     if (p && p.kind === 'wheel' && p.moved) settleRing(ui.offset);
   });
@@ -2172,7 +2450,8 @@
   window.T = {
     event: function (name) {
       if (name === 'apps') { loadApps(); renderAll(); }
-      else if (name === 'notifs') { loadMedia(); renderMedia(); afterNotifChange(); }
+      else if (name === 'notifs') { loadMedia(); renderMedia(); loadAges(); afterNotifChange(); }
+      else if (name === 'focus') setTimeout(checkClip, 120);
       else if (name === 'media') { loadMedia(); renderMedia(); }
       else if (name === 'resume') {
         if (leftAt) {
