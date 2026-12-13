@@ -1,103 +1,89 @@
-# Ticker Launcher
+# Ticker Launcher (Orbit)
 
-A dark, trading-app style home screen for Android. Your favorite apps sit in a watchlist that
-shows how long you've used each one today, how that compares with your usual (▲/▼ with a 7-day line),
-and how many notifications are waiting. Tap a count to read, reply to or clear them right there.
-Battery, alarm and screen time boxes sit on top, a music card appears while something plays,
-and a dock sits at the bottom. Everything on it can be edited and backed up.
+A one-handed home screen for Android. Your apps sit on a wheel under your right thumb: the dock on the
+inner ring, your pinned apps and folders on the outer ring, and groups (Pinned, Mine, Social, Media…) on
+the edge. A big clock, a music card you can swipe away, and an inbox for every notification sit above it.
+The colors change with the month. Everything on it can be edited and backed up.
 
 ## Install
 
 1. Open **Releases**, tap `TickerLauncher.apk` in the newest build, and open it to install.
    Updates install over the old version.
 2. Press the Home button and pick **Ticker**, then **Always**.
-   (Or open Ticker, tap the settings button at the top right, then **Make Ticker your home app**.)
+   (Or open Ticker, tap the gear at the top right, then **Make Ticker your home app**.)
 
 To go back to your old home screen, pick it under Android Settings › Apps › Default apps › Home app.
 
 ## Turn on the extras (once)
 
-Tap the settings button at the top right. Each of these opens the right Android page:
+Tap the gear at the top right. Each of these opens the right Android page:
 
-| Setting | What it fills in |
+| Setting | What it does |
 |---|---|
-| **App usage and trends** | The TODAY and 7D columns and the screen time box |
-| **Notifications in the list** | The NEW column, the notifications under each app, and the music card. Ticker shows them on your home screen only; it doesn't save or send them anywhere. |
+| **Notifications** | The inbox, the counts on the wheel, and the music card. Ticker shows them on your home screen only; it doesn't save or send them anywhere. |
+| **App usage** | Puts your most used apps first when you pick a group on the edge |
 | **Contacts in search** | Your contacts show up when you search |
 | **Double-tap to lock** | Double-tap an empty spot to lock the phone. Turn on "Ticker double-tap to lock" on the Accessibility page that opens. It only locks the screen; it can't read anything. |
-
-The **next event**, **weather** and **steps** boxes ask for their own permission the first time you tap them
-(calendar, rough location, physical activity). Weather comes from open-meteo.com using your rough location.
-**Mobile data** uses the same App usage access as the TODAY column.
-
-Without them, those spots show a dash.
 
 If Android says a setting is **restricted** (sideloaded apps on Android 13+ and Samsung Auto Blocker):
 Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try again.
 
 ## Using it
 
-- **Tap** an app to open it; it grows out of the spot you tapped. **Long-press** an app for its menu:
-  favorites, folders, dock, app info, uninstall.
-- **Swipe a favorite right** to see its notifications, **left** to put it in the dock.
-- **Folders** sit in your favorites list with a little grid of their apps and their combined time.
-  Tap one to open it in place. Turn on **Tap opens (main app)** in a folder's long-press menu to make it a
-  *cover folder*: then a tap opens its first app and a **swipe** opens the folder.
-- **Box stacks:** a box with dots holds more than one thing. **Swipe it sideways** to flip through them.
-- **Tap a green NEW count** to open that app's notifications under it. Tap one to open it, **swipe it left** to clear it,
-  type in the reply box to answer (for apps that allow replies), or **Clear all**.
-- **TODAY** shows time on screen since midnight. Under it, ▲ green means more than usual by this time of day
-  and ▼ red means less, compared with the last 7 days. The little line shows those days plus today.
-- While music plays, a **Now playing** card shows up with play/pause and skip. Tap it to open the player.
-  **Swipe it left or right** to hide it until the next track (or until music plays again, if it was paused).
-- **All / Work / Projects / Personal** filter your favorites.
-- **Swipe up** (or tap the blue grid button) for all apps. **Swipe down** for notifications.
-  In all apps, **slide your thumb down the A–Z letters** on the right to jump; each letter gives a light tap.
-- **Search** finds apps as you type, then Android settings pages, contacts and the web. Enter opens the top app.
-  It also answers quick questions. Tap the answer to copy it:
+- **The wheel.** Tap an app to open it; it grows out of the spot you tapped. **Spin** the outer ring with your
+  thumb to see more. Tap a **group on the edge** to fill the ring with that group's apps, most used first.
+- **Folders** are one bubble on the ring. Tap one to open it on the ring; **‹ Back** closes it.
+  A folder can open its main app instead (hold it › *Tap: main*); then hold it and pick *Open* to see the rest.
+- **Hold an app** for actions: keep your finger down and slide to one, then let go (or let go and tap one).
+  Pin or unpin, put it in the dock, move it to a folder, change its group, app info, or jump to its notifications.
+- **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
+- **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
+  Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply
+  (On my way, Yes, Call you) or type one, **Clear** an app, or **Clear all** (tap twice to be sure).
+- **The orange button** searches. Results sit right above the keyboard. It also answers quick questions;
+  tap **Copy** to copy the answer:
   - **Math:** `12*3.5`, `50 + 10%`, `15% of 80`, `2^10`, `sqrt(16)`
-  - **Conversions:** `5 mi to km`, `70f`, `2 cups in ml`, `5'10`, `90 min`. With no "to", it picks the usual other unit.
-  - **Settings:** `wifi`, `bluetooth`, `brightness`, `hotspot`, `screen time` open that page. `backup` opens Ticker's own settings.
-- **All apps** has group chips at the top: Mine (apps you made), Social, Media, Games, Work, News, Travel, Money,
-  Tools and Other. Ticker uses the category each app gives Android, or guesses from its name.
-  If an app lands in the wrong group, long-press it › **Group in All apps** to move it.
-- **Tap the NEW box** for the **Inbox**: every notification, grouped by app, newest first, with the same group chips.
-  Tap one to open it, swipe it left to clear it, reply from the box under an app, **Clear** an app,
-  or **Clear all** (tap twice to be sure). Notifications that can't be cleared, like a USB alert, stay.
-- **Tap a box** to open what it's about: battery, alarms, the inbox, storage, calendar, health app, data usage.
-- The Home button always brings you back to the top and closes anything open.
+  - **Conversions:** `5 mi to km`, `70f`, `2 cups in ml`, `5'10`, `90 min`
+  - **Settings:** `wifi`, `bluetooth`, `brightness`, `hotspot` open that page. `backup` opens Ticker's own settings.
+  Your recent searches show at the top; tap one to run it again.
+- **Music card:** play/pause and skip. **Swipe it left or right** to hide it until the next song
+  (or until music plays again, if it was paused).
+- The Home button always brings you back and closes anything open.
 
-## Editing
+## Editing the wheel
 
-Tap the pencil (or **Edit home screen** in settings). While editing:
+Gear › **Edit the wheel**:
 
-- Tap a **box** to choose what it shows, up to 4 per box: battery, next alarm, new notifications, storage,
-  screen time, next event, weather, steps, mobile data.
-- **New folder** adds an empty folder. A folder's chips take an app out (×), **Add** puts apps in, **Rename** renames it.
-  Long-press an app in your favorites to **Move to** a folder or start a **New folder with this app**.
-  Long-press an app inside a folder to make it the **main app** (the one a cover folder opens).
-- Tap an app's **tag** to move it between Work, Projects and Personal.
-- Use the **arrows** to reorder, the red **minus** to remove, and **Add an app** to pick from all your apps.
-- Tap a **dock** button to choose a different app for it.
-- Pick an **accent color** in settings. **Vibration** can be Off, Light (your phone's own touch feedback)
-  or Strong (a firmer buzz, for phones whose touch feedback is very faint or turned down).
+- **Drag** an app from the strip at the top onto the ring (the strip shows your most used apps first;
+  **All apps** has the rest). Drag an app around the ring to move it.
+- **Drop an app on another** to make a folder, then name it. Drop one on a folder to add it.
+- **Drag one off the wheel** (or onto the trash in the middle, or tap its **−**) to take it off.
+  Taking a folder off puts its apps back on the ring.
+- Drop an app on a **dock** spot to put it there.
+- **+ Edge groups** picks up to 3 groups to sit on the edge after Pinned.
 
-Tap **Done** when you're finished. Everything is saved on the phone.
+## Colors
+
+Gear › **Colors**. With **Change with the month** on, the colors switch on the 1st:
+January Frost, February Valentine, March Clover, April Showers, May Blossom, June Sunshine, July Fireworks,
+August Lake, September Harvest, October Pumpkin, November Ember, December Evergreen. Tap a month to preview it.
+Turn the switch off and tap a month to keep it all year. **Seasonal pattern** turns the faint shapes behind the clock on or off.
 
 ## Backups
 
-Settings › Backup. **Back up now** saves your favorites, groups, boxes, dock and colors to
+Gear › Backup. **Back up now** saves your wheel, folders, dock, groups and colors to
 `Downloads/Ticker`. **Daily backup** (on by default) does it once a day and keeps the last 7.
 After reinstalling, tap **Restore** and pick the newest `ticker-backup-….json` file.
 
 ## How it is put together
 
 - `src/` is the screen: `index.html`, `style.css`, `app.js`, and `core.js` for the logic that doesn't touch the phone.
-- `android/java/MainActivity.java` is the phone side: listing and opening apps, their icons, battery, storage, alarms,
-  app usage and 7-day history, notification replies, music controls, vibration, contacts, and backup files.
+- `android/java/MainActivity.java` is the phone side: listing and opening apps, their icons and Android categories,
+  app usage, the inbox and replies, music controls, vibration, contacts, settings pages, the clipboard, and backup files.
+- `android/java/LockService.java` locks the screen for double-tap to lock.
 - `android/java/NotifCounter.java` keeps the waiting notifications per app (in memory only).
 - `tests/check.js` checks the logic in `core.js`.
 
-Every push builds the APK with GitHub Actions and posts it under Releases. The Barlow font
-(SIL Open Font License) is downloaded and bundled during the build.
+Every push builds the APK with GitHub Actions and posts it under Releases. The Inter and Space Grotesk fonts
+(SIL Open Font License) are downloaded and bundled during the build.
 The signing key and its password are in this repo, so install only from this repo's Releases page.

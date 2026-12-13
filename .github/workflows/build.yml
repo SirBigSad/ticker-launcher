@@ -41,15 +41,15 @@ jobs:
           cp android/java/*.java $J/
           cp android/AndroidManifest.xml $P/
           cp -r android/res/. $P/res/
-      - name: Bundle the Barlow font
+      - name: Bundle the Inter and Space Grotesk fonts
         run: |
           F=android/app/src/main/assets/fonts
-          for f in barlow/Barlow-Regular barlow/Barlow-Medium barlow/Barlow-SemiBold barlow/Barlow-Bold \
-                   barlowcondensed/BarlowCondensed-Medium barlowcondensed/BarlowCondensed-SemiBold barlowcondensed/BarlowCondensed-Bold; do
-            curl -fsSL --retry 3 -o "$F/$(basename $f).ttf" "https://github.com/google/fonts/raw/main/ofl/$f.ttf" \
-              || echo "::warning::Could not download $f; the app will use the phone's own font for it"
-          done
-          curl -fsSL --retry 3 -o "$F/OFL.txt" "https://github.com/google/fonts/raw/main/ofl/barlow/OFL.txt" || true
+          curl -fsSL --retry 3 -o "$F/Inter.ttf" "https://github.com/google/fonts/raw/main/ofl/inter/Inter%5Bopsz,wght%5D.ttf" \
+            || echo "::warning::Could not download Inter; the app will use the phone's own font"
+          curl -fsSL --retry 3 -o "$F/SpaceGrotesk.ttf" "https://github.com/google/fonts/raw/main/ofl/spacegrotesk/SpaceGrotesk%5Bwght%5D.ttf" \
+            || echo "::warning::Could not download Space Grotesk; the app will use Inter for the clock"
+          curl -fsSL --retry 3 -o "$F/OFL-Inter.txt" "https://github.com/google/fonts/raw/main/ofl/inter/OFL.txt" || true
+          curl -fsSL --retry 3 -o "$F/OFL-SpaceGrotesk.txt" "https://github.com/google/fonts/raw/main/ofl/spacegrotesk/OFL.txt" || true
           ls -la $F
       - name: Build the APK
         working-directory: android

@@ -2,51 +2,62 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Ticker</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main id="home">
-  <header id="head" class="head"></header>
-  <div id="tiles" class="tiles"></div>
-  <section id="favs" class="favs" aria-label="Favorites">
-    <div id="favbar"></div>
-    <div id="media"></div>
-    <div id="cols"></div>
-    <div id="list" class="card list"></div>
-  </section>
-  <section id="results" class="results" aria-label="Search results"></section>
-  <div class="bottom">
-    <label class="search">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
-      <input id="q" type="text" placeholder="Search apps, contacts, web" aria-label="Search apps, contacts and the web" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
-      <button id="qclear" class="clear" type="button" aria-label="Clear search" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>
-    </label>
-    <nav id="dock" class="dock" aria-label="Dock"></nav>
-  </div>
+<main id="home" aria-label="Home">
+  <div id="pattern" class="pattern" aria-hidden="true"></div>
+  <header class="top">
+    <div class="toprow">
+      <span id="tlabel" class="tlabel"></span>
+      <button type="button" class="gear" data-act="settings" aria-label="Launcher settings"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2v3 M12 19v3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M2 12h3 M19 12h3 M4.9 19.1L7 17 M17 7l2.1-2.1"/></svg></button>
+    </div>
+    <div id="clock" class="clock"></div>
+  </header>
+  <div id="media" class="media"></div>
+  <div id="tips" class="tips"></div>
+  <div id="wheel" class="wheel"></div>
+  <div id="editbar" class="editbar" hidden></div>
 </main>
 
 <section id="drawer" class="overlay" aria-label="All apps" hidden>
-  <div id="dhead" class="dhead"></div>
+  <div id="dhead" class="ohead"></div>
   <label class="search">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
-    <input id="dq" type="text" placeholder="Search all apps" aria-label="Search all apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+    <input id="dq" type="text" placeholder="Search apps" aria-label="Search all apps" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
   </label>
-  <div id="dchips" class="dchips" role="toolbar" aria-label="App groups"></div>
-  <div id="dcols"></div>
   <div class="dbody">
-    <div id="dlist" class="card list"></div>
-    <nav id="az" class="az" aria-label="Jump to a letter"><div id="azin" class="azin"></div></nav>
+    <div id="dlist" class="dlist"></div>
+    <nav id="dial" class="dial" aria-label="App groups"></nav>
+  </div>
+  <button type="button" class="hub small" data-act="dclose" aria-label="Close all apps"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>
+</section>
+
+<section id="inbox" class="overlay" aria-label="Inbox" hidden>
+  <div id="ihead" class="ohead"></div>
+  <div id="ibubs" class="ibubs" role="toolbar" aria-label="Apps with notifications"></div>
+  <div id="ilist" class="ilist"></div>
+  <div id="ireply" class="ireply"></div>
+  <button type="button" class="hub small" data-act="iclose" aria-label="Close inbox"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>
+</section>
+
+<section id="search" class="overlay" aria-label="Search" hidden>
+  <div id="srecent" class="srecent"></div>
+  <div id="sres" class="sres"></div>
+  <div class="sbar">
+    <label class="sfield">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4"/></svg>
+      <input id="q" type="text" placeholder="Apps, math, settings…" aria-label="Search apps, contacts, math and settings" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+      <button id="qclear" type="button" class="qclear" aria-label="Clear search" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg></button>
+    </label>
+    <button type="button" class="sclose" data-act="sclose" aria-label="Close search"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
   </div>
 </section>
 
-<section id="inbox" class="overlay inbox" aria-label="Inbox" hidden>
-  <div id="ihead" class="dhead"></div>
-  <div id="ichips" class="dchips" role="toolbar" aria-label="Notification groups"></div>
-  <div id="ilist" class="ilist"></div>
-</section>
-
+<div id="petals" class="petals" hidden></div>
+<div id="ghost" class="ghost" aria-hidden="true" hidden></div>
 <div id="scrim" class="scrim" hidden></div>
 <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" class="toast" role="status" hidden></div>

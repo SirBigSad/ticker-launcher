@@ -1,4 +1,4 @@
-/* Ticker Launcher: the home screen.
+/* Ticker Launcher, Orbit style: the home screen.
    window.Native is the phone (android/java/MainActivity.java); window.T is how the phone calls back. */
 (function () {
   'use strict';
@@ -22,52 +22,57 @@
 
   // ---- small helpers -----------------------------------------------------------------
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const svg = (d, size, sw) => '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
+  const svg = (d, size, sw) => '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>';
   const fill = (d, size) => '<svg width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="' + d + '"/></svg>';
   const I = {
-    sliders: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 5v4 M9 15v4',
-    pencil: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
-    minus: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M8 12h8',
-    plus: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 8v8 M8 12h8',
-    add: 'M12 5v14 M5 12h14',
-    up: 'M6 15l6-6 6 6',
-    down: 'M6 9l6 6 6-6',
-    grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+    search: 'M11 4a7 7 0 1 1 0 14a7 7 0 1 1 0-14z M20 20l-4-4',
     close: 'M6 6l12 12 M18 6L6 18',
+    add: 'M12 5v14 M5 12h14',
+    minus: 'M6 12h12',
+    up: 'M12 19V5 M6 11l6-6 6 6',
+    down: 'M12 5v14 M6 13l6 6 6-6',
+    chevdown: 'M6 9l6 6 6-6',
+    hand: 'M9 11V5a2 2 0 0 1 4 0v5 M13 10V8a2 2 0 0 1 4 0v4 M17 11a2 2 0 0 1 4 0v3a7 7 0 0 1-7 7h-1a7 7 0 0 1-6-3.5L5 14a2 2 0 0 1 3.4-2l.6 1',
+    folder: 'M3 7h6l2 2h10v10H3z',
+    phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z',
     web: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M3 12h18 M12 3c3 3 3 15 0 18 M12 3c-3 3-3 15 0 18',
     person: 'M12 4a4 4 0 1 1 0 8a4 4 0 1 1 0-8z M4 21a8 8 0 0 1 16 0',
     check: 'M5 12l5 5 9-10',
     send: 'M4 12l16-8-6 16-3-7z',
-    trash: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13',
+    trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13',
     copy: 'M9 9h11v11H9z M5 15H4V4h11v1',
     gear: 'M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z M12 2v3 M12 19v3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M2 12h3 M19 12h3 M4.9 19.1L7 17 M17 7l2.1-2.1',
     equals: 'M5 9h14 M5 15h14',
     swap: 'M7 7h12l-3-3 M17 17H5l3 3',
-    inbox: 'M3 13l3-8h12l3 8v6H3z M3 13h5l1 3h6l1-3h5',
-    music: 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
+    music: 'M9 18V6l11-2v12 M9 18a3 3 0 1 1-6 0a3 3 0 1 1 6 0z M20 16a3 3 0 1 1-6 0a3 3 0 1 1 6 0z',
     cloud: 'M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19 10a4 4 0 0 1-1 8z',
-    prev: 'M18 6v12l-9-6z M6 6h2v12H6z',
-    next: 'M6 6v12l9-6z M16 6h2v12h-2z',
+    next: 'M5 5l10 7-10 7z M17 5h2v14h-2z',
     play: 'M8 5v14l11-7z',
-    folder: 'M3 7h6l2 2h10v10H3z',
-    chev: 'M9 6l6 6-6 6',
-    dock: 'M3 15h18v5H3z M8 4h8v8H8z',
+    pause: 'M6 5h4v14H6z M14 5h4v14h-4z',
     bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z M10 21h4',
-    pause: 'M7 5h4v14H7z M13 5h4v14h-4z'
+    dock: 'M3 16h18v4H3z M8 4h8v8H8z',
+    groups: 'M4 5h7v7H4z M13 5h7v7h-7z M4 14h7v6H4z M13 14h7v6h-7z',
+    info: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z M12 11v6 M12 7.5v.5',
+    pin: 'M9 4h6l-1 5 4 3v2H6v-2l4-3z M12 14v7',
+    unpin: 'M9 4h6l-1 5 4 3v2H6v-2l4-3z M12 14v7 M4 4l16 16',
+    star: 'M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z',
+    open: 'M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6',
+    pencil: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
+    out: 'M15 12H3 M9 6l-6 6 6 6 M21 4v16',
+    palette: 'M12 3a9 9 0 1 0 0 18c1.2 0 2-1 2-2s-.6-1.6-.6-2.4c0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01 M17 11h.01'
   };
-  const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c) + '.png';
+  const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png';
   const fmtTime = (ms) => {
     const s = Math.max(0, Math.floor(ms / 1000));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   };
-
   let toastTimer = null;
   function toast(text) {
     const t = $('toast');
     t.textContent = text;
     t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => { t.hidden = true; }, 2000);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 2200);
   }
 
   // ---- saved settings ----------------------------------------------------------------
@@ -76,20 +81,17 @@
   function save() { try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage unavailable */ } }
   function buzz(kind) { if (state.haptics !== 'off') call('buzz', kind, state.haptics); }
 
-  // ---- what the phone tells us ------------------------------------------------------
+  // ---- what the phone tells us -------------------------------------------------------
   let apps = [];
   let byKey = {};
   let byPkg = {};
   let status = {};
   let usage = {};
-  let hist = {};
-  let histAt = 0;
   let notifs = {};
   let media = {};
   let mediaAt = 0;
   let mediaPending = null;   // what we just asked the player to do, until it catches up
   let mediaHidden = null;    // { key, paused } after the card is swiped away
-  let extras = {};           // next event, weather, steps, mobile data (only what the boxes show)
   let leftAt = 0;            // when we last opened an app, for the coming-back animation
 
   function loadApps() {
@@ -109,13 +111,6 @@
       save();
     }
   }
-  function loadHist(force) {
-    if (!status.usage) { hist = {}; return; }
-    if (force || Date.now() - histAt > 10 * 60000) {
-      hist = ask('history', {}) || {};
-      histAt = Date.now();
-    }
-  }
   const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
   function loadMedia() {
     const m = status.notif ? ask('media', {}) || {} : {};
@@ -125,348 +120,75 @@
     media = m;
     mediaAt = Date.now();
   }
-  function loadExtras() {
-    const want = {};
-    state.boxes.forEach((stack) => stack.forEach((k) => { want[k] = true; }));
-    extras = {
-      event: want.event && status.calendar ? ask('nextEvent', {}) || {} : {},
-      weather: want.weather && status.location ? ask('weather', {}) || {} : {},
-      steps: want.steps ? ask('steps', {}) || {} : {},
-      data: want.data && status.usage ? ask('dataUse', {}) || {} : {}
-    };
-  }
   function loadLive() {
     status = ask('status', {}) || {};
-    usage = status.usage ? ask('usage', {}) : {};
-    notifs = status.notif ? ask('notifs', {}) : {};
-    loadHist(false);
+    usage = status.usage ? ask('usage', {}) || {} : {};
+    notifs = status.notif ? ask('notifs', {}) || {} : {};
     loadMedia();
-    loadExtras();
   }
-  const label = (x) => (byKey[C.key(x)] || byPkg[x.p] || { l: x.p }).l;
+  const label = (x) => (byKey[C.key(x)] || byPkg[x.p] || { l: x.l || x.p }).l;
+  const countOf = (p) => Math.max(0, Number(notifs[p]) | 0);
 
   // ---- what is on screen -------------------------------------------------------------
-  const ui = { editing: false, drawer: null, sheet: null, query: '', dq: '', open: null, openList: [], folder: null, lockHinted: false, inbox: null };
+  const ui = {
+    group: state.group, folder: null, offset: 0, editing: false,
+    drawer: null, inbox: null, search: false, query: '', sheet: null, petals: null, preview: 0
+  };
   let inboxData = [];
   let inboxPending = false;
   const catFor = (a) => C.catOf(byPkg[a.p] || a, state.cats);
-  const BOX_INFO = {
-    battery: ['Battery', 'Charge level'],
-    alarm: ['Next alarm', 'Your next alarm'],
-    new: ['New notifications', 'Waiting across all apps'],
-    storage: ['Storage', 'How full the phone is'],
-    screen: ['Screen time', 'Today, against your usual'],
-    event: ['Next event', 'From your calendar'],
-    weather: ['Weather', 'Where you are now'],
-    steps: ['Steps', 'Counted by the phone today'],
-    data: ['Mobile data', 'Used today and this month']
-  };
+  const typingReply = () => !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('rin'));
   function tidyFavs() { state.favs = C.load(JSON.stringify({ favs: state.favs })).favs; }
 
-  function iconHtml(a, l) {
-    return '<span class="ic" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
-      '<img src="' + esc(iconUrl(a)) + '" alt="" loading="lazy" onerror="this.remove()"></span>';
+  function bub(a, l) {
+    return '<span class="bub" aria-hidden="true">' + esc((l || '?').charAt(0).toUpperCase()) +
+      '<img src="' + esc(iconUrl(a)) + '" alt="" draggable="false" loading="lazy" onerror="this.remove()"></span>';
   }
-
-  function trendFor(p) {
-    const h = hist[p] || {};
-    const past = Array.isArray(h.c) && h.c.length === 7 ? h.c : [0, 0, 0, 0, 0, 0, 0];
-    const today = usage[p] || 0;
-    const t = C.trend(today, past);
-    return { label: t.label, dir: t.dir, pts: C.spark(past.concat([today]), 40, 20) };
-  }
-
-  // Drawer and search rows: time today and the NEW count.
-  function cells(a) {
-    const mins = usage[a.p] || 0;
-    const today = status.usage ? '<span class="today' + (mins < 0.5 ? ' off' : '') + '">' + C.fmtMins(mins) + '</span>' : '<span class="today off">–</span>';
-    const n = Math.max(0, Number(notifs[a.p]) | 0);
-    const pill = status.notif ? '<span class="pill' + (n > 0 ? ' on' : '') + '">' + n + '</span>' : '<span class="pill">–</span>';
-    return today + pill;
-  }
-
-  function rowHtml(a, l, tag, attrs, right) {
-    return '<button type="button" class="row" ' + attrs + '>' + iconHtml(a, l) +
-      '<span class="nm"><span class="name">' + esc(l) + '</span>' + (tag ? '<span class="tag">' + esc(tag) + '</span>' : '') + '</span>' +
-      (right == null ? cells(a) : right) + '</button>';
-  }
-
-  let lastMinute = '';
-  function renderHead() {
-    const c = C.clock(new Date());
-    lastMinute = c.time + c.ampm;
-    $('head').innerHTML =
-      '<button type="button" class="clock" data-act="alarms" aria-label="' + esc(c.time + ' ' + c.ampm + '. Open alarms') + '">' +
-        '<span class="time">' + c.time + '<span class="ampm">' + c.ampm + '</span></span>' +
-        (ui.editing ? '<span class="date up">Editing home screen</span>' : '<span class="date">' + esc(c.date) + '</span>') +
-      '</button>' +
-      (ui.editing
-        ? '<button type="button" class="done" data-act="done">Done</button>'
-        : '<button type="button" class="iconbtn" data-act="settings" aria-label="Launcher settings">' + svg(I.sliders) + '</button>');
-  }
-
-  function boxData(kind) {
-    if (kind === 'battery') {
-      const lv = status.battery;
-      const has = typeof lv === 'number' && lv >= 0;
-      return { lb: status.charging ? 'CHARGING' : 'BATTERY', val: has ? lv + '%' : '–', bar: has ? lv : null };
-    }
-    if (kind === 'alarm') {
-      const a = C.alarm(status.alarm, Date.now());
-      return a ? { lb: 'NEXT ALARM', val: a.time, unit: a.ampm, ft: a.day } : { lb: 'NEXT ALARM', val: '–', ft: 'None set' };
-    }
-    if (kind === 'new') {
-      if (!status.notif) return { lb: 'NEW', val: '–', ft: 'Needs access' };
-      const s = C.sumCounts(notifs, C.SELF);
-      return { lb: 'NEW', val: String(s.total), ft: s.apps ? 'in ' + s.apps + (s.apps === 1 ? ' app' : ' apps') : 'All clear', up: s.apps > 0 };
-    }
-    if (kind === 'storage') {
-      const u = status.storage;
-      const has = typeof u === 'number' && u >= 0;
-      return { lb: 'STORAGE', val: has ? u + '%' : '–', bar: has ? u : null, blue: true };
-    }
-    if (kind === 'event') {
-      if (!status.calendar) return { lb: 'NEXT EVENT', val: '–', ft: 'Tap to allow' };
-      const ev = C.eventBox(extras.event, Date.now());
-      return ev ? { lb: 'NEXT EVENT', val: ev.val, unit: ev.unit, ft: ev.ft.replace(/^Tomorrow · /, 'Tmrw · ') } : { lb: 'NEXT EVENT', val: '–', ft: 'Nothing this week' };
-    }
-    if (kind === 'weather') {
-      if (!status.location) return { lb: 'WEATHER', val: '–', ft: 'Tap to allow' };
-      const w = extras.weather || {};
-      if (typeof w.temp !== 'number') return { lb: 'WEATHER', val: '…', ft: 'Getting weather' };
-      return { lb: 'WEATHER', val: w.temp + '°', unit: w.unit || '', ft: w.hi + '/' + w.lo + '° ' + C.weatherText(w.code) };
-    }
-    if (kind === 'steps') {
-      const st = extras.steps || {};
-      if (st.why === 'perm') return { lb: 'STEPS', val: '–', ft: 'Tap to allow' };
-      if (st.why === 'none') return { lb: 'STEPS', val: '–', ft: 'No step sensor' };
-      return { lb: 'STEPS', val: C.fmtCount(st.n || 0), ft: 'today' };
-    }
-    if (kind === 'data') {
-      if (!status.usage) return { lb: 'MOBILE DATA', val: '–', ft: 'Needs access' };
-      const d = extras.data || {};
-      if (typeof d.today !== 'number') return { lb: 'MOBILE DATA', val: '–', ft: 'Not available' };
-      const t = C.fmtBytes(d.today);
-      const mo = C.fmtBytes(d.month);
-      return { lb: 'MOBILE DATA', val: t.v, unit: t.u, ft: 'Month ' + mo.v + ' ' + mo.u };
-    }
-    if (kind === 'screen') {
-      if (!status.usage) return { lb: 'SCREEN TIME', val: '–', ft: 'Needs access' };
-      const total = C.sumMins(usage, C.SELF);
-      const past = C.sumSeries(hist, C.SELF, 'c');
-      const t = C.trend(total, past);
-      return { lb: 'SCREEN TIME', val: C.fmtMins(total), spark: { label: t.label, dir: t.dir, pts: C.spark(past.concat([total]), 44, 14) } };
-    }
-    return { lb: '', val: '' };
-  }
-
-  function boxInner(b) {
-    let foot;
-    if (b.spark) {
-      foot = '<span class="bspark"><span class="tp ' + b.spark.dir + '">' + esc(b.spark.label) + '</span>' +
-        '<svg class="spark ' + b.spark.dir + '" width="44" height="14" viewBox="0 0 44 14" aria-hidden="true"><polyline points="' + b.spark.pts + '"/></svg></span>';
-    } else if (b.bar != null) {
-      foot = '<span class="bar"><i><b class="' + (b.blue ? 'blue' : '') + '" style="width:' + Math.max(0, Math.min(100, b.bar)) + '%"></b></i></span>';
-    } else {
-      foot = '<span class="ft' + (b.up ? ' up' : '') + '">' + esc(b.ft || '') + '</span>';
-    }
-    return '<span class="lb">' + esc(b.lb) + '</span>' +
-      '<span class="val' + ((String(b.val) + (b.unit || '')).length > 6 ? ' sm' : '') + '">' + esc(b.val) + (b.unit ? '<span class="unit">' + esc(b.unit) + '</span>' : '') + '</span>' + foot;
-  }
-
-  // Each box is a stack of up to 4 kinds; swipe a box sideways to flip through them.
-  function renderTiles(slide) {
-    $('tiles').innerHTML = state.boxes.map((stack, i) => {
-      const pos = Math.min(state.boxPos[i] || 0, stack.length - 1);
-      const b = boxData(stack[pos]);
-      const extra = b.spark ? ', ' + b.spark.label.replace('▲', 'up').replace('▼', 'down') + ' against usual' : b.ft ? ', ' + b.ft : '';
-      const aria = ui.editing ? 'Choose what box ' + (i + 1) + ' shows' :
-        b.lb.toLowerCase() + ' ' + b.val + (b.unit ? ' ' + b.unit : '') + extra + (stack.length > 1 ? '. ' + (pos + 1) + ' of ' + stack.length + ', swipe for more' : '');
-      const dots = stack.length > 1 ? '<span class="bdots" aria-hidden="true">' + stack.map((k, j) => '<i' + (j === pos ? ' class="on"' : '') + '></i>').join('') + '</span>' : '';
-      const anim = slide && slide.i === i ? ' from-' + slide.dir : '';
-      return '<button type="button" class="box' + (ui.editing ? ' edit' : '') + (stack.length > 1 ? ' stack' : '') + '" data-act="box" data-i="' + i + '" aria-label="' + esc(aria) + '">' +
-        '<span class="bin' + anim + '">' + boxInner(b) + '</span>' + dots + '</button>';
-    }).join('');
-  }
-  function flipBox(i, dir) {
-    const stack = state.boxes[i];
-    if (!stack || stack.length < 2) return;
-    state.boxPos[i] = ((state.boxPos[i] || 0) + (dir === 'l' ? 1 : -1) + stack.length) % stack.length;
-    save();
-    buzz('tick');
-    renderTiles({ i: i, dir: dir === 'l' ? 'r' : 'l' });
-  }
-
-  const UNDER = '<div class="rbg" aria-hidden="true"><span class="rbl">' + svg(I.bell, 18, 2) + 'Notifications</span>' +
-    '<span class="rbr">Dock' + svg(I.dock, 18, 2) + '</span></div>';
-
-  function trendHtml(tr, mins) {
-    return (tr ? '<svg class="spark ' + tr.dir + '" width="40" height="20" viewBox="0 0 40 20" aria-hidden="true"><polyline points="' + tr.pts + '"/></svg>' : '<span class="spark"></span>') +
-      '<span class="tcol"><span class="tv' + (tr ? '' : ' off') + '">' + (tr ? C.fmtMins(mins) : '–') + '</span>' +
-      (tr ? '<span class="tp ' + tr.dir + '">' + esc(tr.label) + '</span>' : '') + '</span>';
-  }
-
-  // One app in the favorites (or inside a folder). launchAttrs say how a tap opens it.
-  function appRow(a, launchAttrs, lpKind, tag) {
-    const l = label(a);
-    const tr = status.usage ? trendFor(a.p) : null;
-    const n = Math.max(0, Number(notifs[a.p]) | 0);
-    const isOpen = ui.open === a.p;
-    let pill;
-    if (!status.notif) pill = '<span class="npill">–</span>';
-    else if (n > 0) {
-      pill = '<button type="button" class="npill on' + (isOpen ? ' ring' : '') + '" data-act="nexp" data-p="' + esc(a.p) + '" aria-expanded="' + isOpen + '" aria-label="' +
-        esc((isOpen ? 'Hide ' : 'Show ') + n + ' new from ' + l) + '">' + n + '</button>';
-    } else pill = '<span class="npill">0</span>';
-    let h = '<div class="frow" data-sp="' + esc(a.p) + '" data-sc="' + esc(a.c) + '">' + UNDER +
-      '<div class="fline">' +
-        '<button type="button" class="fmain" ' + launchAttrs + ' data-lp="' + lpKind + '">' + iconHtml(a, l) +
-          '<span class="nm"><span class="name">' + esc(l) + '</span>' + (tag ? '<span class="tag">' + tag + '</span>' : '') + '</span>' +
-          trendHtml(tr, usage[a.p] || 0) +
-        '</button>' + pill +
-      '</div>';
-    if (isOpen) h += expandedHtml(a, l, launchAttrs);
-    return h + '</div>';
-  }
-
-  function folderIcon(f) {
-    if (f.cover && f.apps.length) {
-      const m = f.apps[0];
-      return '<span class="ic fcov" aria-hidden="true">' + esc(label(m).charAt(0).toUpperCase()) +
-        '<img src="' + esc(iconUrl(m)) + '" alt="" loading="lazy" onerror="this.remove()"><span class="fbadge">' + svg(I.folder, 11, 2.4) + '</span></span>';
-    }
+  function folderBub(f) {
     const kids = f.apps.slice(0, 4);
-    if (!kids.length) return '<span class="ic fic empty" aria-hidden="true">' + svg(I.folder, 20) + '</span>';
-    return '<span class="ic fic" aria-hidden="true">' + kids.map((k) =>
-      '<img src="' + esc(iconUrl(k)) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">').join('') + '</span>';
+    return '<span class="bub" aria-hidden="true"><span class="fgrid">' +
+      kids.map((k) => '<img src="' + esc(iconUrl(k)) + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">').join('') +
+      (kids.length < 4 ? new Array(4 - kids.length + 1).join('<i></i>') : '') + '</span></span>';
   }
 
-  // A folder: tap opens it in place (or opens its main app, if it has one; then swipe the row to open it).
-  function folderRow(f, i) {
-    const open = ui.folder === f.id;
-    const cover = f.cover && f.apps.length > 0;
-    let mins = 0;
-    let n = 0;
-    const past = [0, 0, 0, 0, 0, 0, 0];
-    f.apps.forEach((k) => {
-      mins += usage[k.p] || 0;
-      n += Math.max(0, Number(notifs[k.p]) | 0);
-      const h = hist[k.p];
-      if (h && Array.isArray(h.c)) h.c.forEach((x, d) => { if (d < 7) past[d] += Math.max(0, Number(x) || 0); });
-    });
-    let tr = null;
-    if (status.usage) {
-      const t = C.trend(mins, past);
-      tr = { label: t.label, dir: t.dir, pts: C.spark(past.concat([mins]), 40, 20) };
-    }
-    const pill = !status.notif ? '<span class="npill">–</span>' : '<span class="npill' + (n > 0 ? ' on' : '') + '">' + n + '</span>';
-    const act = cover ? 'data-act="fcover" data-i="' + i + '"' : 'data-act="fold" data-i="' + i + '" aria-expanded="' + open + '"';
-    const aria = f.name + ', folder with ' + f.apps.length + (f.apps.length === 1 ? ' app' : ' apps') + (cover ? '. Tap opens ' + label(f.apps[0]) + '; swipe to open the folder' : '');
-    let h = '<div class="frow folder' + (open ? ' open' : '') + '" data-fid="' + esc(f.id) + '"><div class="fline">' +
-      '<button type="button" class="fmain" ' + act + ' data-lp="fold" aria-label="' + esc(aria) + '">' + folderIcon(f) +
-        '<span class="nm"><span class="name">' + esc(f.name) + '<span class="chev">' + svg(I.chev, 14, 2.6) + '</span></span>' +
-        '<span class="tag">' + C.GROUP_TAG[f.g] + ' · ' + f.apps.length + '</span></span>' +
-        trendHtml(tr, mins) +
-      '</button>' + pill + '</div>';
-    if (open) {
-      h += '<div class="fkids drop">' + (f.apps.length
-        ? f.apps.map((k, j) => appRow(k, 'data-act="fapp" data-i="' + i + '" data-j="' + j + '"', 'fapp', '')).join('')
-        : '<div class="nempty">Empty. Long-press a favorite and pick Move to ' + esc(f.name) + ', or tap the pencil.</div>') + '</div>';
-    }
-    return h + '</div>';
+  // ---- monthly colors -----------------------------------------------------------------
+  let themeShown = '';
+  function applyTheme() {
+    const t = ui.preview ? C.THEMES[ui.preview - 1] : C.themeFor(state);
+    const key = t.key + (state.theme.pattern ? 'p' : '') + window.innerWidth;
+    const root = document.documentElement.style;
+    [['--bg', t.bg], ['--disc', t.disc], ['--ring', t.ring], ['--dash', t.dash], ['--chip', t.chip], ['--chipb', t.chipb], ['--dock', t.dock],
+      ['--muted', t.muted], ['--soft', t.soft], ['--acc', t.acc], ['--acctext', t.acctext], ['--on', t.on], ['--glow', t.glow]]
+      .forEach((v) => root.setProperty(v[0], v[1]));
+    $('tlabel').textContent = t.month + ' · ' + t.name;
+    if (key === themeShown) return;
+    themeShown = key;
+    $('pattern').innerHTML = state.theme.pattern ? C.pattern(t, window.innerWidth).map((p) =>
+      '<svg width="' + p.size + '" height="' + p.size + '" viewBox="0 0 24 24" style="left:' + p.x + 'px;top:' + p.y + 'px;opacity:' + p.op + ';transform:rotate(' + p.rot + 'deg)">' + p.inner + '</svg>').join('') : '';
   }
 
-  function expandedHtml(a, l, launchAttrs) {
-    const list = ui.openList;
-    const now = Date.now();
-    let h = '<div class="exp drop">';
-    if (!list.length) h += '<div class="nempty">Nothing new right now</div>';
-    list.forEach((n) => {
-      h += '<div class="nt"><div class="ntbg" aria-hidden="true">' + svg(I.trash, 16, 2) + 'Clear</div>' +
-        '<button type="button" class="ntfg" data-act="nopen" data-k="' + esc(n.k) + '"' + (n.clear ? ' data-swipe="1"' : '') + '>' +
-          '<span class="ntx"><span class="who">' + esc(n.who) + '</span>' + (n.text ? '<span class="txt">' + esc(n.text) + '</span>' : '') + '</span>' +
-          '<span class="ntt">' + C.ago(n.t, now) + '</span>' +
-        '</button></div>';
-    });
-    const r = list.find((n) => n.reply);
-    if (r) {
-      h += '<form class="reply" data-k="' + esc(r.k) + '"><input class="rin" type="text" enterkeyhint="send" autocomplete="off" placeholder="' + esc('Reply to ' + r.who) + '" aria-label="' + esc('Reply to ' + r.who) + '">' +
-        '<button type="submit" class="send" aria-label="Send">' + svg(I.send, 16, 2.2) + '</button></form>';
-    }
-    h += '<div class="eacts">' +
-      (list.some((n) => n.clear) ? '<button type="button" class="ebtn" data-act="nclear" data-p="' + esc(a.p) + '">Clear all</button>' : '') +
-      '<button type="button" class="ebtn solid" ' + launchAttrs + '>Open ' + esc(l) + '</button></div>';
-    return h + '</div>';
+  // ---- the top: clock, music, tips ----------------------------------------------------
+  let lastMinute = '';
+  function renderClock() {
+    const now = new Date();
+    const c = C.clock(now);
+    lastMinute = c.time + c.ampm;
+    const total = C.sumCounts(notifs, C.SELF).total;
+    let line;
+    if (!status.notif) line = '<button type="button" class="newline" data-act="s-notif">' + svg(I.bell, 16, 2.2) + 'Turn on notifications</button>';
+    else if (total) line = '<button type="button" class="newline" data-act="inbox">' + svg(I.down, 16, 2.4) + total + ' new, swipe down</button>';
+    else line = '<button type="button" class="newline" data-act="inbox" style="color:var(--muted)">' + svg(I.check, 16, 2.4) + 'All caught up</button>';
+    $('clock').innerHTML = '<div class="time"><b>' + esc(c.time) + '</b><span>' + c.ampm + '</span></div>' +
+      '<div class="date">' + esc(now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div>' + line;
+  }
+  function renderTips() {
+    const show = state.tips && !ui.editing && window.innerHeight >= 700;
+    $('tips').innerHTML = show ? [
+      [I.up, 'Swipe up for all apps'], [I.hand, 'Hold an app for actions'], [I.folder, 'Tap a folder to open it on the ring']
+    ].map((t) => '<div class="tip">' + svg(t[0], 18, 2.2) + '<span>' + t[1] + '</span></div>').join('') +
+      '<button type="button" class="tipok" data-act="tipsok">Got it</button>' : '';
   }
 
-  let favsPending = false;
-  const typingReply = () => !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('rin'));
-
-  function renderFavs() {
-    if (typingReply()) { favsPending = true; return; }
-    favsPending = false;
-    const list = $('list');
-    const keep = list.scrollTop;
-    if (ui.editing) {
-      $('favbar').innerHTML = '<div class="hint-line">Tap a box to choose what it shows. Tap a tag to change it.</div>';
-      $('cols').innerHTML = '<div class="cols"><span class="grow">FAVORITES · ' + state.favs.length + '</span><span class="c-move">MOVE</span></div>';
-      list.innerHTML = state.favs.map((f, i) => {
-        const moves = '<button type="button" class="mv" data-act="up" data-i="' + i + '" aria-label="Move up"' + (i === 0 ? ' disabled' : '') + '>' + svg(I.up, 20, 2) + '</button>' +
-          '<button type="button" class="mv" data-act="down" data-i="' + i + '" aria-label="Move down"' + (i === state.favs.length - 1 ? ' disabled' : '') + '>' + svg(I.down, 20, 2) + '</button>';
-        if (C.isFolder(f)) {
-          return '<div class="erow">' +
-            '<button type="button" class="x" data-act="rm" data-i="' + i + '" aria-label="' + esc('Remove folder ' + f.name + ' (its apps stay)') + '">' + svg(I.minus, 22, 2) + '</button>' +
-            folderIcon(f) +
-            '<button type="button" class="grp" data-act="grp" data-i="' + i + '" aria-label="' + esc('Change group for ' + f.name + ', now ' + C.GROUP_NAME[f.g]) + '">' +
-              '<span class="name">' + esc(f.name) + '</span><span class="tag pick">' + C.GROUP_TAG[f.g] + svg(I.down, 10, 3) + '</span>' +
-            '</button>' + moves + '</div>' +
-            '<div class="fedit">' + f.apps.map((k, j) => '<button type="button" class="fchip" data-act="frm" data-i="' + i + '" data-j="' + j + '" aria-label="' + esc('Take ' + label(k) + ' out of ' + f.name) + '">' +
-              '<img src="' + esc(iconUrl(k)) + '" alt="" onerror="this.remove()"><span>' + esc(label(k)) + '</span>' + svg(I.close, 14, 2.4) + '</button>').join('') +
-            '<button type="button" class="fchip add" data-act="fadd" data-i="' + i + '">' + svg(I.add, 14, 2.4) + '<span>Add</span></button>' +
-            '<button type="button" class="fchip add" data-act="fren" data-i="' + i + '">' + svg(I.pencil, 14, 2) + '<span>Rename</span></button></div>';
-        }
-        const l = label(f);
-        return '<div class="erow">' +
-          '<button type="button" class="x" data-act="rm" data-i="' + i + '" aria-label="' + esc('Remove ' + l) + '">' + svg(I.minus, 22, 2) + '</button>' +
-          iconHtml(f, l) +
-          '<button type="button" class="grp" data-act="grp" data-i="' + i + '" aria-label="' + esc('Change group for ' + l + ', now ' + C.GROUP_NAME[f.g]) + '">' +
-            '<span class="name">' + esc(l) + '</span><span class="tag pick">' + C.GROUP_TAG[f.g] + svg(I.down, 10, 3) + '</span>' +
-          '</button>' +
-          '<button type="button" class="mv" data-act="up" data-i="' + i + '" aria-label="' + esc('Move ' + l + ' up') + '"' + (i === 0 ? ' disabled' : '') + '>' + svg(I.up, 20, 2) + '</button>' +
-          '<button type="button" class="mv" data-act="down" data-i="' + i + '" aria-label="' + esc('Move ' + l + ' down') + '"' + (i === state.favs.length - 1 ? ' disabled' : '') + '>' + svg(I.down, 20, 2) + '</button>' +
-        '</div>';
-      }).join('') + '<button type="button" class="addrow" data-act="add">' + svg(I.plus, 22, 2) + 'Add an app</button>' +
-        '<button type="button" class="addrow" data-act="newfold">' + svg(I.folder, 22, 2) + 'New folder</button>';
-      list.scrollTop = keep;
-      return;
-    }
-
-    const chips = [['all', 'All']].concat(C.GROUPS.map((g) => [g, C.GROUP_NAME[g]]));
-    $('favbar').innerHTML = '<div class="chips" role="group" aria-label="Filter favorites">' +
-      chips.map((c) => '<button type="button" class="chip" data-act="filter" data-f="' + c[0] + '" aria-pressed="' + (state.filter === c[0]) + '">' + c[1] + '</button>').join('') +
-      '<button type="button" class="iconbtn round" data-act="edit" aria-label="Edit favorites">' + svg(I.pencil, 18) + '</button></div>';
-
-    const needs = !!N && state.hint && (!status.usage || !status.notif);
-    $('cols').innerHTML =
-      (needs ? '<div class="banner"><span>Turn on usage and notification access to fill in TODAY and NEW.</span>' +
-        '<button type="button" class="go" data-act="settings">Set up</button>' +
-        '<button type="button" class="iconbtn" data-act="hidehint" aria-label="Hide this tip">' + svg(I.close, 16, 2) + '</button></div>' : '') +
-      '<div class="cols"><span class="grow">FAVORITES</span><span class="c-7d">7D</span><span class="c-today">TODAY</span><span class="c-new">NEW</span></div>';
-
-    const shown = state.favs.map((f, i) => ({ f: f, i: i })).filter((x) => state.filter === 'all' || x.f.g === state.filter);
-    if (!shown.length) {
-      list.innerHTML = '<div class="empty">' + (state.favs.length
-        ? 'Nothing in ' + C.GROUP_NAME[state.filter] + ' yet. Tap the pencil, then tap an app’s tag to move it here.'
-        : 'No favorites yet. Tap the pencil to add your apps.') + '</div>';
-      return;
-    }
-    list.innerHTML = shown.map((x) => (C.isFolder(x.f)
-      ? folderRow(x.f, x.i)
-      : appRow(x.f, 'data-act="fav" data-i="' + x.i + '"', 'fav', C.GROUP_TAG[x.f.g]))).join('');
-    list.scrollTop = keep;
-  }
-
-  // ---- now playing ----------------------------------------------------------------
   let mediaKey = '';
   function mediaPos() {
     const m = media;
@@ -477,9 +199,7 @@
   function tickMedia() {
     const bar = $('mbar');
     if (!bar || !(media.dur > 0)) return;
-    const pos = mediaPos();
-    bar.style.width = Math.min(100, (pos / media.dur) * 100) + '%';
-    $('mpos').textContent = fmtTime(pos);
+    bar.style.width = Math.min(100, (mediaPos() / media.dur) * 100) + '%';
   }
   function renderMedia() {
     const m = media;
@@ -489,383 +209,249 @@
     if (ui.editing || !key || mediaHidden) { el.innerHTML = ''; mediaKey = ''; return; }
     const card = el.querySelector('.mcard');
     if (card && key === mediaKey && card.dataset.art === String(m.art || '')) {
-      // Same track: only change what changed, so nothing flickers.
       const btn = card.querySelector('.mbtn.play');
       const c = m.playing ? 'pause' : 'play';
       if (btn.dataset.c !== c) {
         btn.dataset.c = c;
         btn.setAttribute('aria-label', m.playing ? 'Pause' : 'Play');
-        btn.innerHTML = fill(m.playing ? I.pause : I.play);
+        btn.innerHTML = fill(m.playing ? I.pause : I.play, 16);
       }
-      card.classList.toggle('playing', !!m.playing);
       tickMedia();
       return;
     }
     const fresh = key !== mediaKey;
     mediaKey = key;
     const appName = (byPkg[m.pkg] || {}).l || 'Music';
-    el.innerHTML = '<div class="mcard' + (fresh ? ' drop' : '') + (m.playing ? ' playing' : '') + '" data-art="' + esc(m.art || '') + '">' +
-      '<div class="mrow">' +
-        '<button type="button" class="mopen" data-act="mopen" aria-label="' + esc('Open ' + appName) + '">' +
-          '<span class="mart" aria-hidden="true">' + svg(I.music, 24) + (m.art ? '<img src="/art.png?v=' + esc(m.art) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
-          '<span class="mtx"><span class="mlb"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>' + esc(appName.toUpperCase()) + '</span>' +
-            '<span class="mtt">' + esc(m.title) + '</span>' + (m.artist ? '<span class="mar">' + esc(m.artist) + '</span>' : '') + '</span>' +
-        '</button>' +
-        '<button type="button" class="mbtn" data-act="mcmd" data-c="prev" aria-label="Previous">' + fill(I.prev) + '</button>' +
-        '<button type="button" class="mbtn play" data-act="mcmd" data-c="' + (m.playing ? 'pause' : 'play') + '" aria-label="' + (m.playing ? 'Pause' : 'Play') + '">' + fill(m.playing ? I.pause : I.play) + '</button>' +
-        '<button type="button" class="mbtn" data-act="mcmd" data-c="next" aria-label="Next">' + fill(I.next) + '</button>' +
-      '</div>' +
-      (m.dur > 0 ? '<div class="mprog"><span id="mpos">0:00</span><span class="mtrack"><span id="mbar"></span></span><span>' + fmtTime(m.dur) + '</span></div>' : '') +
+    el.innerHTML = '<div class="mcard' + (fresh ? ' drop' : '') + '" data-art="' + esc(m.art || '') + '">' +
+      '<button type="button" class="mopen" data-act="mopen" aria-label="' + esc('Open ' + appName) + '">' +
+        '<span class="mart" aria-hidden="true">' + svg(I.music, 20) + (m.art ? '<img src="/art.png?v=' + esc(m.art) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
+        '<span class="mtx"><span class="mtt">' + esc(m.title) + '</span><span class="mar">' + esc([m.artist, appName].filter(Boolean).join(' · ')) + '</span>' +
+          (m.dur > 0 ? '<span class="mtrack"><i id="mbar"></i></span>' : '') + '</span>' +
+      '</button>' +
+      '<button type="button" class="mbtn play" data-act="mcmd" data-c="' + (m.playing ? 'pause' : 'play') + '" aria-label="' + (m.playing ? 'Pause' : 'Play') + '">' + fill(m.playing ? I.pause : I.play, 16) + '</button>' +
+      '<button type="button" class="mbtn" data-act="mcmd" data-c="next" aria-label="Next">' + fill(I.next, 18) + '</button>' +
     '</div>';
     tickMedia();
   }
-
   // Swiped away: hidden until the next track, or until it plays again if it was paused.
   function hideMedia(el, dir) {
     el.style.transition = 'transform .2s ease-in, opacity .2s ease-in';
     el.style.transform = 'translateX(' + (dir * 115) + '%)';
     el.style.opacity = '0';
-    const box = $('media');
     const wasPaused = !media.playing;
     setTimeout(() => {
-      box.style.height = box.offsetHeight + 'px';
-      box.style.overflow = 'hidden';
-      requestAnimationFrame(() => {
-        box.style.transition = 'height .22s ease';
-        box.style.height = '0px';
-      });
-      setTimeout(() => {
-        box.removeAttribute('style');
-        mediaHidden = { key: mediaKey, paused: wasPaused };
-        renderMedia();
-        toast(wasPaused ? 'Hidden until music plays again' : 'Hidden until the next track');
-      }, 240);
+      mediaHidden = { key: mediaKey, paused: wasPaused };
+      renderMedia();
+      toast(wasPaused ? 'Hidden until music plays again' : 'Hidden until the next song');
     }, 200);
   }
 
-  function renderDock() {
-    $('dock').innerHTML = state.dock.map((d, i) => {
-      const cls = 'slot' + (ui.editing ? ' edit' : '');
-      if (!d) return '<button type="button" class="' + cls + '" data-act="dock" data-i="' + i + '" aria-label="Choose a dock app">' + svg(I.add, 22, 2) + '</button>';
-      const l = label(d);
-      return '<button type="button" class="' + cls + '" data-act="dock" data-i="' + i + '" data-lp="dock" aria-label="' + esc(ui.editing ? 'Change ' + l : l) + '">' +
-        esc(l.charAt(0).toUpperCase()) + '<img src="' + esc(iconUrl(d)) + '" alt="" onerror="this.remove()"></button>';
-    }).join('') + '<button type="button" class="slot all" data-act="apps" aria-label="All apps">' + svg(I.grid, 22) + '</button>';
+  // ---- the wheel ----------------------------------------------------------------------
+  let geo = C.wheel(window.innerWidth, window.innerHeight);
+  let ringList = [];   // what the group ring shows right now
+  function ringItems() {
+    if (ui.folder) {
+      const f = state.favs.find((x) => C.isFolder(x) && x.id === ui.folder);
+      if (!f) { ui.folder = null; return ringItems(); }
+      return f.apps.map((a, j) => ({ kind: 'fapp', a: a, fid: f.id, j: j }));
+    }
+    if (ui.editing || ui.group === 'pinned') {
+      return state.favs.map((f, i) => (C.isFolder(f) ? { kind: 'folder', f: f, i: i } : { kind: 'pin', a: f, i: i }));
+    }
+    return C.groupApps(apps, state.cats, ui.group, usage).map((a) => ({ kind: 'app', a: a }));
   }
-
-  function renderResults() {
-    const q = ui.query.trim();
-    $('home').classList.toggle('searching', !!q);
-    $('qclear').hidden = !q;
-    if (!q) { $('results').innerHTML = ''; return; }
-    let h = '';
-    const found = C.search(apps, q, 6);
-    const math = C.calc(q);
-    const conv = math ? null : C.convert(q);
-    if (math || conv) {
-      const top = math ? esc(math.expr) + ' =' : esc(conv.from) + ' =';
-      const big = math ? esc(math.text) : esc(conv.to);
-      h += '<div class="card"><button type="button" class="row answer" data-act="res-copy" data-v="' + esc(math ? math.copy : conv.copy) + '" aria-label="' +
-        esc((math ? math.expr + ' equals ' + math.text : conv.from + ' equals ' + conv.to) + '. Tap to copy') + '">' +
-        '<span class="ic ans" aria-hidden="true">' + svg(math ? I.equals : I.swap, 20, 2) + '</span>' +
-        '<span class="nm"><span class="sub2">' + top + '</span><span class="aval">' + big + '</span>' +
-        (conv && conv.also ? '<span class="sub2">' + esc(conv.also) + '</span>' : '') + '</span>' +
-        '<span class="cpy">' + svg(I.copy, 18, 2) + 'Copy</span></button></div>';
+  function edgeChips() {
+    const at = (deg) => C.polar(geo, geo.r3, deg);
+    if (ui.folder) {
+      const f = state.favs.find((x) => C.isFolder(x) && x.id === ui.folder);
+      const b = at(199);
+      const n = at(232);
+      return '<button type="button" class="chip" data-act="fback" style="left:' + b.x + 'px;top:' + b.y + 'px">‹ Back</button>' +
+        '<button type="button" class="chip on" data-act="fsheet" style="left:' + n.x + 'px;top:' + n.y + 'px">' + esc((f ? f.name : 'Folder')) + '</button>';
     }
-    if (found.length) {
-      h += '<div class="rlabel">APPS</div><div class="card">' +
-        found.map((a) => rowHtml(a, a.l, '', 'data-act="res-app" data-k="' + esc(C.key(a)) + '" data-lp="app"')).join('') + '</div>';
+    if (ui.editing) {
+      const p = at(199);
+      const a = at(232);
+      return '<span class="chip on" style="left:' + p.x + 'px;top:' + p.y + 'px">Pinned</span>' +
+        '<button type="button" class="chip add" data-act="edge" style="left:' + a.x + 'px;top:' + a.y + 'px">+ Edge groups</button>';
     }
-    const sets = C.settingsSearch(q, math || conv ? 1 : 3);
-    if (sets.length) {
-      h += '<div class="rlabel">SETTINGS</div><div class="card">' + sets.map((st) =>
-        '<button type="button" class="row" data-act="res-set" data-k="' + esc(st.k) + '">' +
-        '<span class="ic" aria-hidden="true">' + svg(I.gear, 20) + '</span>' +
-        '<span class="nm"><span class="name">' + esc(st.n) + '</span><span class="sub2">' + (st.k === 'ticker' ? 'In Ticker' : 'Android settings') + '</span></span></button>').join('') + '</div>';
-    }
-    if (status.contacts) {
-      const people = q.length >= 2 ? ask('contacts', [], q) : [];
-      if (Array.isArray(people) && people.length) {
-        h += '<div class="rlabel">CONTACTS</div><div class="card">' + people.map((p) =>
-          '<button type="button" class="row" data-act="res-contact" data-id="' + esc(p.id) + '" data-key="' + esc(p.k) + '">' +
-          '<span class="ic" aria-hidden="true">' + svg(I.person, 20) + '</span><span class="nm"><span class="name">' + esc(p.n) + '</span></span></button>').join('') + '</div>';
-      }
-    } else if (N) {
-      h += '<div class="card"><button type="button" class="row" data-act="s-contacts">' +
-        '<span class="ic" aria-hidden="true">' + svg(I.person, 20) + '</span>' +
-        '<span class="nm"><span class="name">Search contacts too</span><span class="sub2">Asks for permission once</span></span></button></div>';
-    }
-    h += '<div class="rlabel">WEB</div><div class="card"><button type="button" class="row" data-act="res-web">' +
-      '<span class="ic" aria-hidden="true">' + svg(I.web, 20) + '</span>' +
-      '<span class="nm"><span class="name">Search the web for “' + esc(q) + '”</span></span></button></div>';
-    $('results').innerHTML = h;
+    const groups = C.edgeGroups(state, C.catCounts(apps, state.cats));
+    if (groups.indexOf(ui.group) < 0) ui.group = 'pinned';
+    return groups.map((g, k) => {
+      const p = at(C.RING.edge[k]);
+      const on = g === ui.group;
+      return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-act="grp" data-g="' + g + '" aria-pressed="' + on + '" style="left:' + p.x + 'px;top:' + p.y + 'px">' +
+        (g === 'pinned' ? 'Pinned' : C.CAT_TAG[g]) + '</button>';
+    }).join('');
   }
-
-  function renderDrawer() {
-    if (!ui.drawer) return;
-    const m = ui.drawer.mode;
-    const folder = m === 'folder' ? state.favs.find((f) => C.isFolder(f) && f.id === ui.drawer.fid) : null;
-    const picking = m === 'fav' || m === 'folder';
-    const title = m === 'fav' ? 'Add to favorites' : m === 'folder' ? 'Add to ' + esc(folder ? folder.name : 'folder') : m === 'dock' ? 'Choose a dock app' : 'All apps';
-    $('dhead').innerHTML = '<h2>' + title + (m === 'browse' ? '<span class="count">' + apps.length + '</span>' : '') + '</h2>' +
-      '<button type="button" class="iconbtn" data-act="dclose" aria-label="Close">' + svg(I.close, 20, 2) + '</button>';
-    const counts = C.catCounts(apps, state.cats);
-    if (ui.drawer.cat !== 'all' && !counts[ui.drawer.cat]) ui.drawer.cat = 'all';
-    const cat = ui.drawer.cat;
-    const chips = [['all', 'All', apps.length]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
-    $('dchips').hidden = !!ui.dq || chips.length < 3;
-    $('dchips').innerHTML = chips.map((c) => '<button type="button" class="chip" data-act="dcat" data-c="' + c[0] + '" aria-pressed="' + (cat === c[0]) + '">' +
-      c[1] + '<span class="n">' + c[2] + '</span></button>').join('');
-    const list = ui.dq ? C.search(apps, ui.dq, 300) : cat === 'all' ? apps : apps.filter((a) => C.catOf(a, state.cats) === cat);
-    $('dcols').innerHTML = '<div class="cols"><span class="grow">' + (ui.dq ? 'MATCHES' : cat === 'all' ? 'A–Z' : esc(C.CAT_NAME[cat].toUpperCase())) + '</span>' +
-      (picking ? '' : '<span class="c-today">TODAY</span><span class="c-new">NEW</span>') + '</div>';
-    $('az').hidden = !!ui.dq || !apps.length;
-    const dl = $('dlist');
-    const keep = dl.scrollTop;
-    if (!list.length) {
-      dl.innerHTML = '<div class="empty">' + (apps.length ? 'No apps match “' + esc(ui.dq) + '”.' : 'No apps found.') + '</div>';
-      return;
+  function itemHtml(it, idx) {
+    const rm = ui.editing && (it.kind === 'pin' || it.kind === 'folder')
+      ? '<span class="badge rm" data-act="rmring" data-i="' + it.i + '" role="button" aria-label="Take off the wheel">' + svg(I.minus, 12, 3) + '</span>' : '';
+    if (it.kind === 'folder') {
+      const f = it.f;
+      const n = f.apps.reduce((t, k) => t + countOf(k.p), 0);
+      return '<button type="button" class="app" data-act="ring" data-n="' + idx + '" aria-label="' + esc(f.name + ' folder, ' + f.apps.length + ' apps' + (n ? ', ' + n + ' new' : '')) + '">' +
+        '<span style="position:relative">' + folderBub(f) + (rm || (n ? '<span class="badge">' + n + '</span>' : '')) + '</span><span class="lab">' + esc(f.name) + '</span></button>';
     }
-    const favs = {};
-    (m === 'folder' ? (folder ? folder.apps : []) : state.favs.filter((f) => !C.isFolder(f))).forEach((f) => { favs[C.key(f)] = true; });
-    const act = m === 'browse' ? 'dopen' : 'dpick';
-    let sec = null;
-    let h = '';
-    list.forEach((a) => {
-      if (!ui.dq) {
-        const s = C.sectionOf(a.l);
-        if (s !== sec) {
-          if (sec !== null) h += '</div>';
-          sec = s;
-          h += '<div class="secw" data-sec="' + s + '"><div class="sec">' + s + '</div>';
-        }
-      }
-      const k = C.key(a);
-      if (picking) {
-        h += favs[k]
-          ? rowHtml(a, a.l, '', 'data-act="none" aria-disabled="true"', '<span class="added">' + svg(I.check, 16, 2.4) + 'Added</span>')
-          : rowHtml(a, a.l, '', 'data-act="dpick" data-k="' + esc(k) + '"', '<span class="added soft">' + svg(I.add, 16, 2.4) + 'Add</span>');
+    const l = label(it.a);
+    const n = countOf(it.a.p);
+    return '<button type="button" class="app" data-act="ring" data-n="' + idx + '" aria-label="' + esc(l + (n ? ', ' + n + ' new' : '')) + '">' +
+      '<span style="position:relative">' + bub(it.a, l) + (rm || (n ? '<span class="badge">' + n + '</span>' : '')) + '</span><span class="lab">' + esc(l) + '</span></button>';
+  }
+  function renderWheel(anim) {
+    geo = C.wheel(window.innerWidth, window.innerHeight);
+    ringList = ringItems();
+    ui.offset = Math.max(0, Math.min(C.maxOffset(ringList.length), Math.round(ui.offset)));
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let h = '<svg class="rings" width="' + W + '" height="' + H + '" aria-hidden="true">' +
+      '<circle cx="' + geo.cx + '" cy="' + geo.cy + '" r="' + (geo.r3 - 34) + '" fill="var(--disc)"/>' +
+      '<circle cx="' + geo.cx + '" cy="' + geo.cy + '" r="' + geo.r1 + '" fill="none" stroke="var(--ring)"/>' +
+      '<circle cx="' + geo.cx + '" cy="' + geo.cy + '" r="' + geo.r2 + '" fill="none" stroke="' + (ui.folder || ui.editing ? 'var(--acc)' : 'var(--ring)') + '"' + (ui.folder || ui.editing ? ' stroke-width="2" stroke-dasharray="3 6" opacity=".8"' : '') + '/>' +
+      '<circle cx="' + geo.cx + '" cy="' + geo.cy + '" r="' + geo.r3 + '" fill="none" stroke="var(--dash)" stroke-dasharray="2 7"/></svg>';
+    h += edgeChips();
+    h += '<div id="ring" class="' + (anim ? 'ring-in' : '') + '" style="position:absolute;inset:0;pointer-events:none;transform-origin:' + geo.cx + 'px ' + geo.cy + 'px">';
+    if (!ringList.length) {
+      const p = C.polar(geo, geo.r2, C.RING.first);
+      h += '<button type="button" class="app" data-act="edit" style="left:' + (p.x - 42) + 'px;top:' + (p.y - 28) + 'px;pointer-events:auto">' +
+        '<span class="bub" style="border:1px dashed var(--acc);background:none;color:var(--acctext);box-shadow:none" aria-hidden="true">' + svg(I.add, 22, 2.4) + '</span>' +
+        '<span class="lab">' + (ui.group === 'pinned' ? 'Pin apps' : 'Nothing here') + '</span></button>';
+    }
+    h += ringList.map(itemHtml).join('') + '</div>';
+    state.dock.forEach((d, i) => {
+      const p = C.polar(geo, geo.r1, C.RING.dock[i]);
+      const pos = 'left:' + (p.x - 25) + 'px;top:' + (p.y - 25) + 'px';
+      if (!d) {
+        h += '<button type="button" class="dock empty" data-act="dockapp" data-i="' + i + '" aria-label="Choose a dock app" style="' + pos + '">' + svg(I.add, 18, 2.2) + '</button>';
       } else {
-        h += rowHtml(a, a.l, '', 'data-act="' + act + '" data-k="' + esc(k) + '"' + (m === 'browse' ? ' data-lp="app"' : ''));
+        const l = label(d);
+        h += '<button type="button" class="dock" data-act="dockapp" data-i="' + i + '" aria-label="' + esc(l) + '" style="' + pos + '">' +
+          esc(l.charAt(0).toUpperCase()) + '<img src="' + esc(iconUrl(d)) + '" alt="" onerror="this.remove()">' +
+          (ui.editing ? '<span class="badge rm" data-act="rmdock" data-i="' + i + '" role="button" aria-label="Take out of the dock" style="top:-6px;left:-8px">' + svg(I.minus, 12, 3) + '</span>' : '') + '</button>';
       }
     });
-    if (sec !== null) h += '</div>';
-    dl.innerHTML = h;
-    dl.scrollTop = keep;
-    renderAz(list);
+    const hub = 'left:' + (geo.cx - 40) + 'px;top:' + (geo.cy - 40) + 'px';
+    h += ui.editing
+      ? '<div id="trash" class="hub trash" style="' + hub + '" aria-hidden="true">' + svg(I.trash, 26, 2.2) + '</div>'
+      : '<button type="button" class="hub" data-act="search" style="' + hub + '" aria-label="Search apps, math and settings">' + svg(I.search, 28, 2.4) + '</button>';
+    $('wheel').innerHTML = h;
+    placeRing();
   }
-
-  function renderAz(list) {
-    const has = {};
-    (list || apps).forEach((a) => { has[C.sectionOf(a.l)] = true; });
-    $('azin').innerHTML = C.LETTERS.map((L) => '<span class="azl' + (has[L] ? '' : ' none') + '" data-l="' + L + '">' + L + '</span>').join('') +
-      '<span id="azb" class="azb" aria-hidden="true" hidden></span>';
+  // Puts each ring item at its angle for the current spin; items past the arc fade out.
+  function placeRing() {
+    const els = document.querySelectorAll('#ring .app[data-n]');
+    els.forEach((el) => {
+      const i = Number(el.dataset.n);
+      const deg = C.slotAngle(i, ui.offset);
+      const fade = C.slotFade(deg);
+      const p = C.polar(geo, geo.r2, deg);
+      el.style.left = (p.x - 42) + 'px';
+      el.style.top = (p.y - 28) + 'px';
+      el.style.opacity = String(fade);
+      el.style.visibility = fade > 0.02 ? 'visible' : 'hidden';
+      el.style.pointerEvents = fade > 0.6 ? 'auto' : 'none';
+    });
   }
-
-  // ---- inbox: every notification, grouped by app ------------------------------------------
-  function loadInbox() {
-    const d = ask('inbox', []);
-    inboxData = Array.isArray(d) ? d.filter((g) => g && g.p && Array.isArray(g.items) && g.items.length) : [];
-  }
-  function renderInbox() {
-    if (!ui.inbox) return;
-    if (typingReply()) { inboxPending = true; return; }
-    inboxPending = false;
-    const now = Date.now();
-    const total = inboxData.reduce((n, g) => n + g.items.length, 0);
-    const counts = {};
-    inboxData.forEach((g) => { const c = catFor(g); counts[c] = (counts[c] || 0) + g.items.length; });
-    if (ui.inbox.cat !== 'all' && !counts[ui.inbox.cat]) ui.inbox.cat = 'all';
-    const cat = ui.inbox.cat;
-    const confirming = Date.now() - ui.inbox.confirm < 3000;
-    const clearable = inboxData.reduce((n, g) => n + g.items.filter((x) => x.clear).length, 0);
-    $('ihead').innerHTML = '<h2>Inbox' + (total ? '<span class="count">' + total + ' new</span>' : '') + '</h2><span class="hacts">' +
-      (clearable ? '<button type="button" class="ebtn' + (confirming ? ' warn' : '') + '" data-act="iclearall">' + (confirming ? 'Tap again to clear ' + clearable : 'Clear all') + '</button>' : '') +
-      '<button type="button" class="iconbtn" data-act="iclose" aria-label="Close">' + svg(I.close, 20, 2) + '</button></span>';
-    const chips = [['all', 'All', total]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
-    $('ichips').hidden = chips.length < 3;
-    $('ichips').innerHTML = chips.map((c) => '<button type="button" class="chip" data-act="icat" data-c="' + c[0] + '" aria-pressed="' + (cat === c[0]) + '">' +
-      c[1] + '<span class="n">' + c[2] + '</span></button>').join('');
-    const groups = cat === 'all' ? inboxData : inboxData.filter((g) => catFor(g) === cat);
-    const il = $('ilist');
-    const keep = il.scrollTop;
-    if (!groups.length) {
-      il.innerHTML = '<div class="caught"><span class="cico">' + svg(I.check, 30, 2.4) + '</span><b>All caught up</b><span>New notifications will show up here.</span></div>';
-      return;
-    }
-    il.innerHTML = groups.map((g) => {
-      const a = byPkg[g.p] || { p: g.p, c: 'app', l: g.l };
-      const l = byPkg[g.p] ? byPkg[g.p].l : g.l || g.p;
-      const anyClear = g.items.some((x) => x.clear);
-      let h = '<div class="card ig"><div class="igh">' +
-        '<button type="button" class="igapp" data-act="iapp" data-p="' + esc(g.p) + '" aria-label="' + esc('Open ' + l) + '">' + iconHtml(a, l) +
-          '<span class="nm"><span class="name">' + esc(l) + '</span><span class="sub2">' + g.items.length + ' new · ' + C.ago(g.items[0].t, now) + '</span></span></button>' +
-        (anyClear ? '<button type="button" class="ebtn" data-act="iclear" data-p="' + esc(g.p) + '">Clear</button>' : '') +
-        '</div><div class="igb">';
-      g.items.forEach((n) => {
-        h += '<div class="nt"><div class="ntbg" aria-hidden="true">' + svg(I.trash, 16, 2) + 'Clear</div>' +
-          '<button type="button" class="ntfg" data-act="nopen" data-k="' + esc(n.k) + '"' + (n.clear ? ' data-swipe="1"' : '') + '>' +
-            '<span class="ntx"><span class="who">' + esc(n.who) + '</span>' + (n.text ? '<span class="txt">' + esc(n.text) + '</span>' : '') + '</span>' +
-            '<span class="ntt">' + C.ago(n.t, now) + '</span>' +
-          '</button></div>';
-      });
-      const r = g.items.find((n) => n.reply);
-      if (r) {
-        h += '<form class="reply" data-k="' + esc(r.k) + '"><input class="rin" type="text" enterkeyhint="send" autocomplete="off" placeholder="' + esc('Reply to ' + r.who) + '" aria-label="' + esc('Reply to ' + r.who) + '">' +
-          '<button type="submit" class="send" aria-label="Send">' + svg(I.send, 16, 2.2) + '</button></form>';
-      }
-      return h + '</div></div>';
-    }).join('');
-    il.scrollTop = keep;
-  }
-  function openInbox() {
-    if (!status.notif) { openSheet({ type: 'settings' }); return; }
-    ui.inbox = { cat: 'all', confirm: 0 };
-    loadInbox();
-    const d = $('inbox');
-    d.classList.remove('leaving');
-    d.hidden = false;
-    $('ilist').scrollTop = 0;
+  function setGroup(g) {
+    if (g === ui.group && !ui.folder) return;
+    ui.group = g;
+    ui.folder = null;
+    ui.offset = 0;
+    state.group = g;
+    save();
     buzz('tick');
-    renderInbox();
+    renderWheel(true);
   }
-  function closeInbox() {
-    if (!ui.inbox) return;
-    ui.inbox = null;
-    const d = $('inbox');
-    if (document.activeElement && d.contains(document.activeElement)) document.activeElement.blur();
-    d.classList.add('leaving');
-    setTimeout(() => { if (!ui.inbox) d.hidden = true; d.classList.remove('leaving'); }, 160);
+  function openFolder(id) {
+    ui.folder = id;
+    ui.offset = 0;
+    buzz('tick');
+    renderWheel(true);
   }
-
-  function renderSheet() {
-    const s = ui.sheet;
-    if (!s) return;
-    let h = '<div class="grab"></div>';
-    const srow = (act, text, cls, sub, attrs) =>
-      '<button type="button" class="srow ' + (cls || '') + '" data-act="' + act + '"' + (attrs || '') + '><span>' + text + '</span>' + (sub || '') + '</button>';
-    const sw = (act, text, on, sub) =>
-      '<button type="button" class="srow" role="switch" aria-checked="' + on + '" data-act="' + act + '"><span class="stack"><span>' + text + '</span>' +
-      (sub ? '<span class="ssub">' + sub + '</span>' : '') + '</span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></button>';
-    if (s.type === 'app') {
-      const a = s.app;
-      const l = label(a);
-      const k = C.key(a);
-      const favIdx = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === k);
-      h += '<div class="shead">' + iconHtml(a, l) + '<h3>' + esc(l) + '</h3></div>' + srow('s-open', 'Open');
-      if (s.src === 'fapp') {
-        const f = state.favs[s.i];
-        if (s.j > 0) h += srow('s-main', 'Make it the main app of ' + esc(f.name));
-        h += srow('s-outfolder', 'Take out of ' + esc(f.name));
-      } else if (favIdx >= 0) {
-        h += srow('s-unfav', 'Remove from favorites');
-        state.favs.forEach((f, i) => {
-          if (C.isFolder(f)) h += srow('s-tofolder', 'Move to ' + esc(f.name), '', '<span class="sub">' + svg(I.folder, 18) + '</span>', ' data-f="' + i + '"');
-        });
-        h += srow('s-newfolder', 'New folder with this app', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>');
-      } else h += srow('s-fav', 'Add to favorites');
-      h += s.slot != null ? srow('s-redock', 'Change this dock app') + srow('s-undock', 'Remove from dock') : srow('s-todock', 'Put in the dock');
-      h += srow('s-group', 'Group in All apps', '', '<span class="sub">' + C.CAT_TAG[catFor(a)] + '</span>');
-      h += srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
-    } else if (s.type === 'cat') {
-      const a = s.app;
-      const own = state.cats[a.p];
-      const auto = C.autoCat(byPkg[a.p] || a);
-      const ok = '<span class="sub ok">' + svg(I.check, 18, 2.4) + '</span>';
-      h += '<h3 class="stitle">Group for ' + esc(label(a)) + '</h3>' +
-        srow('s-cat', '<span class="stack"><span>Automatic</span><span class="ssub">' + esc(C.CAT_NAME[auto]) + '</span></span>', '', own ? '' : ok, ' data-c=""') +
-        C.CATS.map((c) => srow('s-cat', esc(C.CAT_NAME[c]), '', own === c ? ok : '', ' data-c="' + c + '"')).join('');
-    } else if (s.type === 'dock') {
-      h += '<h3 class="stitle">Put ' + esc(label(s.app)) + ' in the dock</h3>' +
-        state.dock.map((d, i) => srow('s-dockslot', d ? 'Replace ' + esc(label(d)) : 'Empty spot ' + (i + 1), '',
-          d ? '<span class="sub">' + iconHtml(d, label(d)) + '</span>' : '', ' data-slot="' + i + '"')).join('');
-    } else if (s.type === 'folder') {
-      const f = state.favs[s.i];
-      const main = f.apps.length ? label(f.apps[0]) : '';
-      h += '<div class="shead">' + folderIcon(f) + '<h3>' + esc(f.name) + '</h3></div>' +
-        srow('s-fopen', ui.folder === f.id ? 'Close folder' : 'Open folder') +
-        srow('s-fadd', 'Add apps') + srow('s-fren', 'Rename') +
-        (f.apps.length ? sw('s-fcover', 'Tap opens ' + esc(main), !!f.cover, 'Swipe the row to open the folder instead') : '') +
-        srow('s-fgrp', 'Group', '', '<span class="sub">' + C.GROUP_NAME[f.g] + '</span>') +
-        srow('s-fungroup', 'Remove folder (keep its apps)', 'danger');
-    } else if (s.type === 'rename') {
-      const f = state.favs[s.i];
-      h += '<h3 class="stitle">Folder name</h3><form class="rename"><input id="fname" type="text" maxlength="30" value="' + esc(f.name) + '" aria-label="Folder name" autocomplete="off">' +
-        '<button type="submit" class="bb solid">Save</button></form>';
-    } else if (s.type === 'box') {
-      const stack = state.boxes[s.i];
-      h += '<h3 class="stitle">Box ' + (s.i + 1) + '</h3><div class="ssub spad">Pick up to 4. Swipe the box sideways to flip between them.</div>' +
-        C.BOXES.map((k) => {
-          const at = stack.indexOf(k);
-          const other = state.boxes.findIndex((st, j) => j !== s.i && st.indexOf(k) >= 0);
-          const sub = at >= 0 ? '<span class="sub ok">' + (stack.length > 1 ? (at + 1) + ' ' : '') + svg(I.check, 18, 2.4) + '</span>'
-            : other >= 0 ? '<span class="sub">In box ' + (other + 1) + '</span>' : '';
-          return srow('s-box', '<span class="stack"><span>' + BOX_INFO[k][0] + '</span><span class="ssub">' + BOX_INFO[k][1] + '</span></span>', '', sub,
-            ' data-k="' + k + '" aria-pressed="' + (at >= 0) + '"');
-        }).join('');
-    } else {
-      const perm = (act, text, on) => srow(act, text, '', on ? '<span class="sub ok">On</span>' : '<span class="sub go">Turn on</span>');
-      h += '<h3 class="stitle">Launcher settings</h3>' +
-        srow('s-edit', 'Edit home screen', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
-        '<div class="srow static"><span>Accent color</span><span class="swatches">' +
-          C.ACCENTS.map((c) => '<button type="button" class="sw" data-act="s-accent" data-c="' + c + '" style="background:' + c + '" aria-label="' + C.ACCENT_NAME[c] + '" aria-pressed="' + (state.accent === c) + '"></button>').join('') +
-        '</span></div>' +
-        '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you scroll letters, swipe and press</span></span>' +
-          '<span class="seg" role="group" aria-label="Vibration">' +
-          [['off', 'Off'], ['light', 'Light'], ['strong', 'Strong']].map((o) =>
-            '<button type="button" data-act="s-haptics" data-v="' + o[0] + '" aria-pressed="' + (state.haptics === o[0]) + '">' + o[1] + '</button>').join('') +
-          '</span></div>' +
-        perm('s-usage', 'App usage and trends', status.usage) +
-        perm('s-notif', 'Notifications in the list', status.notif) +
-        perm('s-contacts', 'Contacts in search', status.contacts) +
-        perm('s-lock', 'Double-tap to lock', status.lock) +
-        srow('s-home', status.isDefault ? 'Ticker is your home app' : 'Make Ticker your home app', '', status.isDefault ? '<span class="sub ok">On</span>' : '<span class="sub go">Set</span>') +
-        srow('s-android', 'Android settings') +
-        '<div class="slabel">BACKUP</div>' +
-        '<div class="bcard"><div class="bhead"><span class="bico' + (state.backup.last ? ' ok' : '') + '" aria-hidden="true">' + svg(state.backup.last ? I.check : I.cloud, 20, 2.2) + '</span>' +
-          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Favorites, groups, boxes, dock and colors</span></span></div>' +
-          '<div class="bbtns"><button type="button" class="bb solid" data-act="s-backup">Back up now</button><button type="button" class="bb" data-act="s-restore">Restore</button></div></div>' +
-        sw('s-auto', 'Daily backup', state.backup.auto, 'Saves once a day and keeps the last 7') +
-        '<div class="srow static"><span>Saved to</span><span class="sub">' + ((status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder') + '</span></div>' +
-        '<div class="sfoot">Ticker Launcher · build ' + esc(BUILD) + '</div>';
-    }
-    $('sheet').innerHTML = h;
+  function closeFolder() {
+    if (!ui.folder) return;
+    ui.folder = null;
+    ui.offset = 0;
+    renderWheel(true);
+  }
+  // Spin the ring to a whole slot, smoothly.
+  let spinAnim = 0;
+  function settleRing(target) {
+    cancelAnimationFrame(spinAnim);
+    const from = ui.offset;
+    const to = Math.max(0, Math.min(C.maxOffset(ringList.length), Math.round(target)));
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 220);
+      const e = 1 - Math.pow(1 - k, 3);
+      ui.offset = from + (to - from) * e;
+      placeRing();
+      if (k < 1) spinAnim = requestAnimationFrame(step);
+    };
+    spinAnim = requestAnimationFrame(step);
   }
 
-  function applyAccent() {
-    document.documentElement.style.setProperty('--up', state.accent);
+  // ---- edit the wheel ------------------------------------------------------------------
+  function renderEditbar() {
+    const bar = $('editbar');
+    if (!ui.editing) { bar.hidden = true; bar.innerHTML = ''; return; }
+    const pinned = {};
+    state.favs.forEach((f) => { if (!C.isFolder(f)) pinned[C.key(f)] = true; else f.apps.forEach((k) => { pinned[C.key(k)] = true; }); });
+    const pool = apps.filter((a) => !pinned[C.key(a)] && a.p !== C.SELF)
+      .sort((a, b) => (usage[b.p] || 0) - (usage[a.p] || 0) || a.l.localeCompare(b.l, undefined, { sensitivity: 'base' })).slice(0, 24);
+    bar.hidden = false;
+    bar.innerHTML = '<div class="edrow"><h1>Edit the wheel</h1><button type="button" class="done" data-act="done">Done</button></div>' +
+      '<p class="edhelp">Drag an app onto the ring. Drag one off the wheel to take it out. Drop an app on another to make a folder.</p>' +
+      '<span class="ovl">ADD FROM ALL APPS</span>' +
+      '<div class="tray">' + pool.map((a) => '<button type="button" class="tapp" data-act="tadd" data-k="' + esc(C.key(a)) + '" data-drag="tray">' + bub(a, a.l) + '<span class="lab">' + esc(a.l) + '</span></button>').join('') +
+        '<button type="button" class="tapp more" data-act="tmore"><span class="bub" aria-hidden="true">' + svg(I.add, 22, 2.4) + '</span><span class="lab">All apps</span></button></div>';
   }
-
-  function renderAll() {
-    applyAccent();
-    renderHead();
-    renderTiles();
-    renderFavs();
-    renderMedia();
-    renderDock();
-    renderResults();
-    renderDrawer();
-    renderSheet();
+  function setEditing(on) {
+    ui.editing = on;
+    ui.folder = null;
+    ui.offset = 0;
+    closePetals();
+    closeSheet();
+    renderAll();
+  }
+  function pinApp(a, at) {
+    const key = C.key(a);
+    if (state.favs.some((f) => !C.isFolder(f) && C.key(f) === key)) return false;
+    const item = { p: a.p, c: a.c, g: C.guessGroup(label(a)) };
+    if (at == null || at >= state.favs.length) state.favs.push(item); else state.favs.splice(at, 0, item);
+    save();
+    return true;
+  }
+  function unpinAt(i) {
+    const f = state.favs[i];
+    if (!f) return;
+    if (C.isFolder(f)) {
+      state.favs.splice.apply(state.favs, [i, 1].concat(f.apps.map((k) => ({ p: k.p, c: k.c, g: f.g }))));
+      tidyFavs();
+      toast(f.apps.length ? 'Folder removed, its apps stay pinned' : 'Folder removed');
+    } else state.favs.splice(i, 1);
+    save();
+  }
+  function newFolder(at, list) {
+    const f = { id: 'f' + Date.now().toString(36), name: 'Folder', g: 'projects', apps: list, cover: false };
+    state.favs.splice(at, 0, f);
+    tidyFavs();
+    save();
+    return state.favs.findIndex((x) => x.id === f.id);
   }
 
   // ---- opening and closing things ----------------------------------------------------
-  function openDrawer(mode, slot, fid) {
-    ui.drawer = { mode: mode, slot: slot, fid: fid, cat: 'all' };
-    ui.dq = '';
-    $('dq').value = '';
-    const d = $('drawer');
+  function showOverlay(id) {
+    const d = $(id);
     d.classList.remove('leaving');
     d.hidden = false;
-    $('dlist').scrollTop = 0;
-    renderDrawer();
   }
-  function closeDrawer() {
-    if (!ui.drawer) return;
-    ui.drawer = null;
-    const d = $('drawer');
-    $('dq').blur();
+  function hideOverlay(id) {
+    const d = $(id);
+    if (d.hidden) return;
+    if (document.activeElement && d.contains(document.activeElement)) document.activeElement.blur();
     d.classList.add('leaving');
-    setTimeout(() => { if (!ui.drawer) d.hidden = true; d.classList.remove('leaving'); }, 160);
+    setTimeout(() => { d.hidden = true; d.classList.remove('leaving'); }, 160);
   }
   function openSheet(s) {
     ui.sheet = s;
@@ -877,54 +463,39 @@
   }
   function closeSheet() {
     if (!ui.sheet) return;
+    const wasColors = ui.sheet.type === 'colors';
     ui.sheet = null;
     $('scrim').hidden = true;
     const sh = $('sheet');
     sh.classList.add('leaving');
     setTimeout(() => { if (!ui.sheet) sh.hidden = true; sh.classList.remove('leaving'); }, 160);
-  }
-  function clearSearch() {
-    ui.query = '';
-    $('q').value = '';
-    $('q').blur();
-    renderResults();
-  }
-  function collapse() {
-    ui.open = null;
-    ui.openList = [];
-  }
-  function setEditing(on) {
-    ui.editing = on;
-    collapse();
-    if (on) { closeSheet(); clearSearch(); }
-    renderAll();
+    if (wasColors && ui.preview) { ui.preview = 0; applyTheme(); }
   }
   function goHome() {
+    closePetals();
     closeSheet();
+    closeSearch();
     closeInbox();
     closeDrawer();
-    clearSearch();
-    collapse();
     ui.folder = null;
-    ui.editing = false;
+    ui.offset = 0;
+    if (ui.editing) ui.editing = false;
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    $('list').scrollTop = 0;
     renderAll();
   }
   function goBack() {
-    if (ui.sheet) closeSheet();
+    if (ui.petals) closePetals();
+    else if (ui.sheet) closeSheet();
+    else if (ui.search) closeSearch();
     else if (ui.inbox) closeInbox();
     else if (ui.drawer) closeDrawer();
-    else if (ui.query) clearSearch();
-    else if (ui.open) { collapse(); renderFavs(); }
-    else if (ui.folder) { ui.folder = null; renderFavs(); }
+    else if (ui.folder) closeFolder();
     else if (ui.editing) setEditing(false);
   }
-
   // Where on screen something was tapped, in phone pixels, so the app can grow out of it.
   function rectOf(el) {
     const d = window.devicePixelRatio || 1;
-    const t = el && el.querySelector ? (el.querySelector('.ic, .mart, img') || el) : null;
+    const t = el && el.querySelector ? (el.querySelector('.bub, .mart, img') || el) : null;
     if (!t || !t.getBoundingClientRect) return [0, 0, 0, 0];
     const r = t.getBoundingClientRect();
     return [Math.round(r.left * d), Math.round(r.top * d), Math.round(r.width * d), Math.round(r.height * d)];
@@ -933,70 +504,253 @@
     if (!a) return;
     const r = rectOf(el);
     leftAt = Date.now();
-    if (call('launchFrom', a.p, a.c, r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
+    if (call('launchFrom', a.p, a.c || 'app', r[0], r[1], r[2], r[3]) === null && call('launch', a.p, a.c) === false) toast('Could not open ' + label(a));
   }
-  function ungroup(i) {
-    const f = state.favs[i];
-    if (!C.isFolder(f)) return;
-    state.favs.splice.apply(state.favs, [i, 1].concat(f.apps.map((k) => ({ p: k.p, c: k.c, g: f.g }))));
-    tidyFavs();
-    if (ui.folder === f.id) ui.folder = null;
-    save();
-    toast(f.apps.length ? 'Folder removed. Its apps are back in your list.' : 'Folder removed');
-  }
-  function takeOut(i, j) {
-    const f = state.favs[i];
-    if (!C.isFolder(f) || !f.apps[j]) return;
-    const a = f.apps.splice(j, 1)[0];
-    state.favs.splice(i + 1, 0, { p: a.p, c: a.c, g: f.g });
-    tidyFavs();
-    save();
-  }
-  function newFolder(at, apps, g) {
-    const f = { id: 'f' + Date.now().toString(36), name: 'New folder', g: g || 'projects', apps: apps || [], cover: false };
-    state.favs.splice(at, 0, f);
-    save();
-    return at;
-  }
-  function needPerm(kind) {
-    if (kind === 'event' && !status.calendar) call('askPerm', 'calendar');
-    else if (kind === 'weather' && !status.location) call('askPerm', 'location');
-    else if (kind === 'steps' && extras.steps && extras.steps.why === 'perm') call('askPerm', 'activity');
-  }
-  function scrollRowIntoView(sel) {
-    const el = document.querySelector(sel);
-    if (el) setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
-  }
-
   function refresh() {
     loadLive();
-    if (ui.open) ui.openList = ask('notifList', [], ui.open) || [];
     renderAll();
     if (ui.inbox) { loadInbox(); renderInbox(); }
     autoBackup();
   }
+  function renderAll() {
+    applyTheme();
+    renderClock();
+    renderMedia();
+    renderTips();
+    renderEditbar();
+    renderWheel(false);
+    if (ui.drawer) renderDrawer();
+    if (ui.search) renderResults();
+    renderSheet();
+  }
 
-  // ---- notifications ------------------------------------------------------------------
-  function toggleOpen(p) {
-    if (ui.open === p) collapse();
-    else {
-      ui.open = p;
-      ui.openList = ask('notifList', [], p) || [];
+  // ---- all apps ------------------------------------------------------------------------
+  function openDrawer(mode, extra) {
+    ui.drawer = Object.assign({ mode: mode || 'browse', g: 'all' }, extra || {});
+    $('dq').value = '';
+    ui.dq = '';
+    showOverlay('drawer');
+    $('dlist').scrollTop = 0;
+    renderDrawer();
+  }
+  function closeDrawer() {
+    if (!ui.drawer) return;
+    ui.drawer = null;
+    hideOverlay('drawer');
+  }
+  function dialGroups() {
+    const counts = C.catCounts(apps, state.cats);
+    return [['all', 'All', apps.length]].concat(C.CATS.filter((c) => counts[c]).map((c) => [c, C.CAT_TAG[c], counts[c]]));
+  }
+  function renderDrawer() {
+    const d = ui.drawer;
+    if (!d) return;
+    const m = d.mode;
+    const folder = m === 'folder' ? state.favs.find((f) => C.isFolder(f) && f.id === d.fid) : null;
+    const title = m === 'pin' ? 'Pin to the wheel' : m === 'folder' ? 'Add to ' + (folder ? folder.name : 'folder') : m === 'dock' ? 'Choose a dock app' : 'All apps';
+    $('dhead').innerHTML = '<h2>' + esc(title) + '</h2>' + (m === 'browse' ? '<span class="count">' + apps.length + '</span>' : '');
+    const groups = dialGroups();
+    if (!groups.some((g) => g[0] === d.g)) d.g = 'all';
+    const q = (ui.dq || '').trim();
+    const have = {};
+    if (m === 'pin') state.favs.forEach((f) => { if (!C.isFolder(f)) have[C.key(f)] = true; });
+    if (m === 'folder' && folder) folder.apps.forEach((f) => { have[C.key(f)] = true; });
+    const row = (a) => {
+      const k = C.key(a);
+      const n = countOf(a.p);
+      let right = n && m === 'browse' ? '<span class="cnt">' + n + '</span>' : '';
+      if (m === 'pin' || m === 'folder') right = have[k] ? '<span class="added">Added</span>' : '<span class="added soft">Add</span>';
+      return '<button type="button" class="drow" data-act="' + (m === 'browse' ? 'dopen' : 'dpick') + '" data-k="' + esc(k) + '"' + (m === 'browse' ? ' data-hold="drow"' : '') + '>' +
+        bub(a, a.l) + '<span class="nm">' + esc(a.l) + '</span>' + right + '</button>';
+    };
+    let h = '';
+    if (q) {
+      const found = C.search(apps, q, 300);
+      h = found.length ? found.map(row).join('') : '<div class="dempty">No apps match “' + esc(q) + '”.</div>';
+    } else if (d.g === 'all') {
+      let sec = null;
+      apps.forEach((a) => {
+        const s = C.sectionOf(a.l);
+        if (s !== sec) { sec = s; h += '<div class="dsec"><b>' + s + '</b></div>'; }
+        h += row(a);
+      });
+      if (!apps.length) h = '<div class="dempty">No apps found.</div>';
+    } else {
+      const list = apps.filter((a) => C.catOf(a, state.cats) === d.g);
+      h = '<div class="dsec"><b>' + esc(C.CAT_TAG[d.g]) + '</b><span>' + list.length + ' apps</span></div>' + list.map(row).join('');
     }
+    const dl = $('dlist');
+    const keep = dl.scrollTop;
+    dl.innerHTML = h;
+    dl.scrollTop = keep;
+    renderDial(groups);
+  }
+  function renderDial(groups) {
+    const dial = $('dial');
+    const H = dial.clientHeight || 500;
+    const cy = Math.round(H * 0.42);
+    const s = Math.max(0, groups.findIndex((g) => g[0] === ui.drawer.g));
+    let h = '<svg width="112" height="' + H + '" aria-hidden="true"><circle cx="152" cy="' + cy + '" r="150" fill="var(--chip)" stroke="var(--chipb)"/>' +
+      '<circle cx="152" cy="' + cy + '" r="96" fill="var(--bg)" stroke="var(--chipb)"/></svg>' +
+      '<span class="ptr" style="right:110px;top:' + cy + 'px"></span>';
+    for (let k = -2; k <= 2; k++) {
+      const idx = s + k;
+      if (idx < 0 || idx >= groups.length) continue;
+      const g = groups[idx];
+      const on = k === 0;
+      h += '<button type="button" class="dlab' + (on ? ' on' : '') + '" data-act="dialg" data-g="' + g[0] + '" aria-pressed="' + on + '" style="top:' + (cy + k * 46) + 'px;right:' + (-4 + k * k * 5) + 'px;opacity:' + (on ? 1 : 0.85 - Math.abs(k) * 0.15) + '">' +
+        esc(g[1]) + '<small>' + g[2] + '</small></button>';
+    }
+    dial.innerHTML = h;
+  }
+  function pickInDrawer(a) {
+    const d = ui.drawer;
+    if (d.mode === 'dock') {
+      state.dock[d.slot] = { p: a.p, c: a.c };
+      save(); buzz('click'); toast(a.l + ' is in the dock'); closeDrawer(); renderWheel(false);
+    } else if (d.mode === 'pin') {
+      const at = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === C.key(a));
+      if (at >= 0) { state.favs.splice(at, 1); save(); toast('Taken off the wheel'); } else { pinApp(a); buzz('tick'); toast('Pinned ' + a.l); }
+      renderDrawer(); renderWheel(false); renderEditbar();
+    } else if (d.mode === 'folder') {
+      const f = state.favs.find((x) => C.isFolder(x) && x.id === d.fid);
+      if (!f) return;
+      const k = C.key(a);
+      const at = f.apps.findIndex((x) => C.key(x) === k);
+      if (at >= 0) f.apps.splice(at, 1); else f.apps.push({ p: a.p, c: a.c });
+      save(); buzz('tick'); renderDrawer(); renderWheel(false);
+    }
+  }
+
+  // ---- search ----------------------------------------------------------------------------
+  function openSearch() {
+    ui.search = true;
+    ui.query = '';
+    $('q').value = '';
+    showOverlay('search');
+    renderResults();
+    setTimeout(() => $('q').focus(), 60);
+  }
+  function closeSearch() {
+    if (!ui.search) return;
+    ui.search = false;
+    hideOverlay('search');
+  }
+  function remember(q) { state.recent = C.addRecent(state.recent, q); save(); }
+  function renderResults() {
+    const q = ui.query.trim();
+    $('qclear').hidden = !q;
+    $('srecent').innerHTML = state.recent.length && !q ? '<span class="ovl">RECENT</span><div class="row">' +
+      state.recent.map((r) => '<button type="button" class="rec" data-act="rec" data-q="' + esc(r) + '">' + esc(r) + '</button>').join('') + '</div>' : '';
+    if (!q) { $('sres').innerHTML = ''; return; }
+    let h = '';
+    const math = C.calc(q);
+    const conv = math ? null : C.convert(q);
+    if (math || conv) {
+      h += '<div class="answer"><span class="st"><small>' + esc(math ? math.expr + ' =' : conv.from + ' =') + '</small><b>' + esc(math ? math.text : conv.to) + '</b>' +
+        (conv && conv.also ? '<small>' + esc(conv.also) + '</small>' : '') + '</span>' +
+        '<button type="button" class="copy" data-act="res-copy" data-v="' + esc(math ? math.copy : conv.copy) + '">' + svg(I.copy, 16, 2.2) + 'Copy</button></div>';
+    }
+    const found = C.search(apps, q, 8);
+    if (found.length) {
+      h += '<div class="card"><div class="sapps">' + found.map((a) => '<button type="button" class="sapp" data-act="res-app" data-k="' + esc(C.key(a)) + '" data-hold="sapp">' +
+        bub(a, a.l) + '<span class="lab">' + esc(a.l) + '</span></button>').join('') + '</div></div>';
+    }
+    const sets = C.settingsSearch(q, math || conv ? 1 : 3);
+    if (sets.length) {
+      h += '<div class="card">' + sets.map((st) => '<button type="button" class="srow2" data-act="res-set" data-k="' + esc(st.k) + '"><span class="ci">' + svg(I.gear, 18) + '</span>' +
+        '<span class="st"><span>' + esc(st.n) + '</span><small>' + (st.k === 'ticker' ? 'In Ticker' : 'Android settings') + '</small></span></button>').join('') + '</div>';
+    }
+    if (status.contacts && q.length >= 2) {
+      const people = ask('contacts', [], q);
+      if (Array.isArray(people) && people.length) {
+        h += '<div class="card">' + people.slice(0, 4).map((p) => '<button type="button" class="srow2" data-act="res-contact" data-id="' + esc(p.id) + '" data-key="' + esc(p.k) + '">' +
+          '<span class="ci">' + svg(I.person, 18) + '</span><span class="st"><span>' + esc(p.n) + '</span><small>Contact</small></span></button>').join('') + '</div>';
+      }
+    }
+    h += '<div class="card"><button type="button" class="srow2" data-act="res-web"><span class="ci">' + svg(I.web, 18) + '</span><span class="st"><span>Search the web for “' + esc(q) + '”</span></span></button></div>';
+    $('sres').innerHTML = h;
+    const box = $('sres');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  // ---- inbox ------------------------------------------------------------------------------
+  function loadInbox() {
+    const d = ask('inbox', []);
+    inboxData = Array.isArray(d) ? d.filter((g) => g && g.p && Array.isArray(g.items) && g.items.length) : [];
+  }
+  function openInbox(app) {
+    if (!status.notif) { call('shade'); return; }
+    ui.inbox = { app: app || null, confirm: 0, open: {} };
+    loadInbox();
+    showOverlay('inbox');
+    $('ilist').scrollTop = 0;
     buzz('tick');
-    renderFavs();
-    const ring = ui.open && document.querySelector('.npill.ring');
-    const row = ring && ring.closest('.frow');
-    if (row) setTimeout(() => row.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 30);
+    renderInbox();
+  }
+  function closeInbox() {
+    if (!ui.inbox) return;
+    ui.inbox = null;
+    hideOverlay('inbox');
+  }
+  function noteHtml(n, now) {
+    return '<div class="nt"><div class="ntbg" aria-hidden="true">' + svg(I.trash, 16, 2) + 'Clear</div>' +
+      '<button type="button" class="ntfg" data-act="nopen" data-k="' + esc(n.k) + '"' + (n.clear ? ' data-swipe="1"' : '') + '>' +
+        '<span class="ntx"><span class="who">' + esc(n.who) + '</span>' + (n.text ? '<span class="txt">' + esc(n.text) + '</span>' : '') + '</span>' +
+        '<span class="ntt">' + C.ago(n.t, now) + '</span></button></div>';
+  }
+  function renderInbox() {
+    if (!ui.inbox) return;
+    if (typingReply()) { inboxPending = true; return; }
+    inboxPending = false;
+    const now = Date.now();
+    if (ui.inbox.app && !inboxData.some((g) => g.p === ui.inbox.app)) ui.inbox.app = null;
+    const total = inboxData.reduce((n, g) => n + g.items.length, 0);
+    const clearable = inboxData.reduce((n, g) => n + g.items.filter((x) => x.clear).length, 0);
+    const confirming = Date.now() - ui.inbox.confirm < 3000;
+    $('ihead').innerHTML = '<h2>Inbox</h2>' + (total ? '<span class="count hot">' + total + ' new</span>' : '') + '<span class="grow"></span>' +
+      (clearable ? '<button type="button" class="pill' + (confirming ? ' warn' : '') + '" data-act="iclearall">' + (confirming ? 'Tap again to clear ' + clearable : 'Clear all') + '</button>' : '');
+    const nameOf = (g) => (byPkg[g.p] ? byPkg[g.p].l : g.l || g.p);
+    $('ibubs').innerHTML = inboxData.length ? '<button type="button" class="ibub' + (ui.inbox.app ? '' : ' on') + '" data-act="ifilter" data-p="" aria-pressed="' + !ui.inbox.app + '">' +
+      '<span class="bub" aria-hidden="true">All</span><span class="lab">' + total + ' new</span></button>' +
+      inboxData.map((g) => {
+        const on = ui.inbox.app === g.p;
+        const a = byPkg[g.p] || { p: g.p, c: 'app', l: g.l };
+        return '<button type="button" class="ibub' + (on ? ' on' : '') + '" data-act="ifilter" data-p="' + esc(g.p) + '" aria-pressed="' + on + '">' +
+          '<span style="position:relative">' + bub(a, nameOf(g)) + '<span class="badge">' + g.items.length + '</span></span><span class="lab">' + esc(nameOf(g)) + '</span></button>';
+      }).join('') : '';
+    const groups = ui.inbox.app ? inboxData.filter((g) => g.p === ui.inbox.app) : inboxData;
+    const il = $('ilist');
+    const keep = il.scrollTop;
+    if (!groups.length) {
+      il.innerHTML = '<div class="caught"><span class="cico">' + svg(I.check, 30, 2.4) + '</span><b>All caught up</b><span>New notifications show up here.</span></div>';
+      $('ireply').innerHTML = '';
+      return;
+    }
+    let h = '';
+    groups.forEach((g) => {
+      const all = !!ui.inbox.app || ui.inbox.open[g.p];
+      const shown = all ? g.items : g.items.slice(0, 2);
+      h += '<div class="isec"><div class="ishead"><b>' + esc(nameOf(g)) + '</b>' +
+        (g.items.some((x) => x.clear) ? '<button type="button" data-act="iclear" data-p="' + esc(g.p) + '">Clear</button>' : '') +
+        '<button type="button" data-act="iapp" data-p="' + esc(g.p) + '">Open app</button></div>' +
+        shown.map((n) => noteHtml(n, now)).join('') +
+        (g.items.length > shown.length ? '<button type="button" class="more" data-act="imore" data-p="' + esc(g.p) + '">' + (g.items.length - shown.length) + ' more from ' + esc(nameOf(g)) + '</button>' : '') +
+        '</div>';
+    });
+    h += '<div class="ihint">' + svg('M20 12H4 M10 6l-6 6 6 6', 14, 2.2) + 'Swipe a card left to clear it</div>';
+    il.innerHTML = h;
+    il.scrollTop = keep;
+    let r = null;
+    groups.some((g) => { r = g.items.find((n) => n.reply) || null; return !!r; });
+    $('ireply').innerHTML = r ? '<div class="qrs">' + state.replies.map((t) => '<button type="button" class="qr" data-act="qreply" data-k="' + esc(r.k) + '" data-t="' + esc(t) + '">' + esc(t) + '</button>').join('') + '</div>' +
+      '<form class="reply" data-k="' + esc(r.k) + '"><input class="rin" type="text" enterkeyhint="send" autocomplete="off" placeholder="' + esc('Reply to ' + r.who) + '" aria-label="' + esc('Reply to ' + r.who) + '">' +
+      '<button type="submit" class="send" aria-label="Send">' + svg(I.send, 16, 2.2) + '</button></form>' : '';
   }
   function afterNotifChange() {
-    notifs = status.notif ? ask('notifs', {}) : {};
-    if (ui.open) {
-      ui.openList = ask('notifList', [], ui.open) || [];
-      if (!ui.openList.length && !typingReply()) collapse();
-    }
-    renderTiles();
-    renderFavs();
+    notifs = status.notif ? ask('notifs', {}) || {} : {};
+    renderClock();
+    renderWheel(false);
     if (ui.drawer) renderDrawer();
     if (ui.inbox) { loadInbox(); renderInbox(); }
   }
@@ -1007,20 +761,369 @@
     el.style.opacity = '0';
     setTimeout(() => {
       call('dismiss', key);
-      ui.openList = ui.openList.filter((n) => n.k !== key);
-      afterNotifChange();
+      inboxData = inboxData.map((g) => Object.assign({}, g, { items: g.items.filter((n) => n.k !== key) })).filter((g) => g.items.length);
+      renderInbox();
+      setTimeout(afterNotifChange, 250);
     }, 180);
+  }
+  function sendReply(key, text) {
+    if (call('reply', key, text) === true) { buzz('click'); toast('Sent'); return true; }
+    toast('Couldn’t send from here. Open the app to reply.');
+    return false;
+  }
+
+  // ---- hold for actions: petals around your thumb ----------------------------------------
+  function petalSet(t) {
+    const P = (id, text, icon, cls) => ({ id: id, text: text, icon: icon, cls: cls || '' });
+    if (t.kind === 'folder') {
+      const f = state.favs[t.i];
+      return [P('fopen', 'Open', I.folder), P('frename', 'Rename', I.pencil), P('fadd', 'Add apps', I.add),
+        P('fcover', f.cover ? 'Tap: folder' : 'Tap: main', I.star), P('fremove', 'Ungroup', I.out, 'danger')];
+    }
+    const a = t.a;
+    const n = countOf(a.p);
+    const list = [];
+    if (n) list.push(P('notifs', n + ' new', I.bell));
+    if (t.kind === 'dock') {
+      list.push(P('dockchange', 'Change', I.swap), P('dockremove', 'Remove', I.minus), P('info', 'Info', I.info));
+      return list;
+    }
+    if (t.kind === 'fapp') {
+      if (t.j > 0) list.push(P('main', 'Main app', I.star));
+      list.push(P('out', 'Take out', I.out), P('dock', 'Dock', I.dock), P('info', 'Info', I.info));
+      return list;
+    }
+    const pinned = state.favs.some((f) => !C.isFolder(f) && C.key(f) === C.key(a));
+    list.push(P('pin', pinned ? 'Unpin' : 'Pin', pinned ? I.unpin : I.pin), P('dock', 'Dock', I.dock));
+    if (pinned) list.push(P('folder', 'Folder', I.folder));
+    list.push(P('group', 'Group', I.groups), P('info', 'Info', I.info));
+    return list.slice(0, 6);
+  }
+  function openPetals(t, el) {
+    const r = el.getBoundingClientRect();
+    const bubEl = el.querySelector('.bub') || el;
+    const br = bubEl.getBoundingClientRect();
+    const x = br.left + br.width / 2;
+    const y = br.top + br.height / 2;
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const set = petalSet(t);
+    const toward = Math.atan2(H * 0.45 - y, W / 2 - x) * 180 / Math.PI;
+    const step = 27;
+    const radius = 142 * geo.s;
+    const pts = set.map((p, k) => {
+      const deg = toward + (k - (set.length - 1) / 2) * step;
+      const tt = deg * Math.PI / 180;
+      return Object.assign({}, p, {
+        x: Math.max(38, Math.min(W - 38, x + radius * Math.cos(tt))),
+        y: Math.max(38, Math.min(H - 38, y + radius * Math.sin(tt)))
+      });
+    });
+    ui.petals = { t: t, x: x, y: y, pts: pts, hot: -1, sticky: false };
+    // The card: what this is and what's new, on whichever half the thumb isn't.
+    let card = '';
+    if (t.kind === 'folder') {
+      const f = state.favs[t.i];
+      card = '<div class="phead">' + folderBub(f) + '<div><div class="pname">' + esc(f.name) + '</div><div class="psub">Folder · ' + f.apps.length + ' apps</div></div></div>';
+    } else {
+      const a = t.a;
+      const l = label(a);
+      const n = countOf(a.p);
+      const notes = n && status.notif ? (ask('notifList', [], a.p) || []).slice(0, 2) : [];
+      card = '<div class="phead">' + bub(a, l) + '<div><div class="pname">' + esc(l) + '</div><div class="psub">' + esc(C.CAT_TAG[catFor(a)]) + (n ? ' · <b>' + n + ' new</b>' : '') + '</div></div></div>' +
+        notes.map((x) => '<div class="pnote"><span><b>' + esc(x.who) + '</b>' + (x.text ? '<em>' + esc(x.text) + '</em>' : '') + '</span><small>' + C.ago(x.t, Date.now()) + '</small></div>').join('');
+    }
+    const top = y > H * 0.5;
+    const held = t.kind === 'folder' ? folderBub(state.favs[t.i]) : bub(t.a, label(t.a));
+    $('petals').innerHTML = '<div class="phint" style="' + (top ? 'top:44px' : 'bottom:40px') + '">' + svg(I.hand, 18, 2) + 'Slide to an action, then let go.</div>' +
+      '<div class="pcard" style="' + (top ? 'top:78px' : 'bottom:74px') + '">' + card + '</div>' +
+      '<svg class="pline" width="' + W + '" height="' + H + '" aria-hidden="true"><path id="pline" d="" stroke="var(--acc)" stroke-width="2" stroke-dasharray="4 5" stroke-linecap="round" fill="none"/></svg>' +
+      '<div class="pheld" style="left:' + x + 'px;top:' + y + 'px">' + held + '</div>' +
+      pts.map((p, k) => '<button type="button" class="pet ' + p.cls + '" data-act="petal" data-n="' + k + '" style="left:' + p.x + 'px;top:' + p.y + 'px;animation-delay:' + (k * 25) + 'ms">' +
+        svg(p.icon, 20, 2) + esc(p.text) + '</button>').join('');
+    $('petals').hidden = false;
+    buzz('click');
+  }
+  function hotPetal(px, py) {
+    const pe = ui.petals;
+    if (!pe) return;
+    let best = -1;
+    let bd = 52;
+    pe.pts.forEach((p, k) => { const d = Math.hypot(px - p.x, py - p.y); if (d < bd) { bd = d; best = k; } });
+    if (best === pe.hot) return;
+    pe.hot = best;
+    document.querySelectorAll('#petals .pet').forEach((b, k) => b.classList.toggle('hot', k === best));
+    const line = $('pline');
+    if (line) line.setAttribute('d', best >= 0 ? 'M' + pe.x + ' ' + pe.y + 'L' + pe.pts[best].x + ' ' + pe.pts[best].y : '');
+    if (best >= 0) buzz('tick');
+  }
+  function closePetals() {
+    if (!ui.petals) return;
+    ui.petals = null;
+    $('petals').hidden = true;
+    $('petals').innerHTML = '';
+  }
+  function runPetal(k) {
+    const pe = ui.petals;
+    if (!pe || !pe.pts[k]) return;
+    const id = pe.pts[k].id;
+    const t = pe.t;
+    closePetals();
+    const a = t.a;
+    switch (id) {
+      case 'notifs': openInbox(a.p); break;
+      case 'pin': {
+        const at = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === C.key(a));
+        if (at >= 0) { state.favs.splice(at, 1); toast('Taken off the wheel'); } else { pinApp(a); toast('Pinned ' + label(a)); }
+        save(); renderWheel(false); if (ui.drawer) renderDrawer();
+        break;
+      }
+      case 'dock': openSheet({ type: 'dock', app: a }); break;
+      case 'folder': openSheet({ type: 'tofolder', app: a }); break;
+      case 'group': openSheet({ type: 'cat', app: a }); break;
+      case 'info': openSheet({ type: 'info', app: a }); break;
+      case 'dockchange': openDrawer('dock', { slot: t.slot }); break;
+      case 'dockremove': state.dock[t.slot] = null; save(); renderWheel(false); break;
+      case 'main': {
+        const f = state.favs.find((x) => C.isFolder(x) && x.id === t.fid);
+        if (f) { const m = f.apps.splice(t.j, 1)[0]; f.apps.unshift(m); save(); toast(label(m) + ' is the main app'); renderWheel(false); }
+        break;
+      }
+      case 'out': {
+        const fi = state.favs.findIndex((x) => C.isFolder(x) && x.id === t.fid);
+        if (fi >= 0) {
+          const f = state.favs[fi];
+          const m = f.apps.splice(t.j, 1)[0];
+          state.favs.splice(fi + 1, 0, { p: m.p, c: m.c, g: f.g });
+          tidyFavs(); save(); toast(label(m) + ' is back on the wheel');
+          if (!f.apps.length) ui.folder = null;
+          renderWheel(false);
+        }
+        break;
+      }
+      case 'fopen': openFolder(state.favs[t.i].id); break;
+      case 'frename': openSheet({ type: 'rename', i: t.i }); break;
+      case 'fadd': openDrawer('folder', { fid: state.favs[t.i].id }); break;
+      case 'fcover': {
+        const f = state.favs[t.i];
+        f.cover = !f.cover; save();
+        toast(f.cover && f.apps.length ? 'Tap opens ' + label(f.apps[0]) + '. Hold for the folder.' : 'Tap opens the folder');
+        break;
+      }
+      case 'fremove': unpinAt(t.i); renderWheel(false); break;
+    }
+  }
+  // What a pressed element on screen refers to, for hold and drag.
+  function targetOf(el) {
+    if (el.classList.contains('app') && el.dataset.n != null) {
+      const it = ringList[Number(el.dataset.n)];
+      if (!it) return null;
+      if (it.kind === 'folder') return { kind: 'folder', i: it.i };
+      if (it.kind === 'fapp') return { kind: 'fapp', a: it.a, fid: it.fid, j: it.j };
+      return { kind: it.kind === 'pin' ? 'pin' : 'app', a: it.a, i: it.i };
+    }
+    if (el.classList.contains('dock') && el.dataset.i != null) {
+      const d = state.dock[Number(el.dataset.i)];
+      return d ? { kind: 'dock', a: d, slot: Number(el.dataset.i) } : null;
+    }
+    if (el.dataset.k && byKey[el.dataset.k]) return { kind: 'app', a: byKey[el.dataset.k] };
+    return null;
+  }
+
+  // ---- edit: dragging apps onto the wheel ------------------------------------------------
+  let drag = null;   // { a, from: 'tray'|'ring'|'dock', i, slot, x, y }
+  function startDrag(t, from, x, y) {
+    const a = t.a || null;
+    drag = { a: a, f: t.kind === 'folder' ? state.favs[t.i] : null, from: from, i: t.i, slot: t.slot, x: x, y: y };
+    const g = $('ghost');
+    g.innerHTML = drag.f ? folderBub(drag.f) : bub(a, label(a));
+    g.hidden = false;
+    moveDrag(x, y);
+    buzz('click');
+  }
+  function dropTarget(x, y) {
+    const dHub = Math.hypot(x - geo.cx, y - geo.cy);
+    if (dHub < 52) return { kind: 'trash' };
+    for (let i = 0; i < 4; i++) {
+      const p = C.polar(geo, geo.r1, C.RING.dock[i]);
+      if (Math.hypot(x - p.x, y - p.y) < 34) return { kind: 'dock', slot: i };
+    }
+    if (Math.abs(dHub - geo.r2) < 52) {
+      for (let n = 0; n < ringList.length; n++) {
+        const p = C.polar(geo, geo.r2, C.slotAngle(n, ui.offset));
+        if (C.slotFade(C.slotAngle(n, ui.offset)) > 0.6 && Math.hypot(x - p.x, y - p.y) < 22) return { kind: 'onto', n: n };
+      }
+      return { kind: 'ring', at: C.slotAt(geo, x, y, ui.offset, ringList.length) };
+    }
+    return { kind: 'off' };
+  }
+  function moveDrag(x, y) {
+    if (!drag) return;
+    drag.x = x; drag.y = y;
+    const g = $('ghost');
+    g.style.left = x + 'px';
+    g.style.top = y + 'px';
+    const t = dropTarget(x, y);
+    const trash = $('trash');
+    if (trash) trash.classList.toggle('hot', t.kind === 'trash');
+    let slot = $('dslot');
+    if (t.kind === 'ring' || t.kind === 'dock') {
+      const p = t.kind === 'ring' ? C.polar(geo, geo.r2, C.slotAngle(t.at - 0.5, ui.offset)) : C.polar(geo, geo.r1, C.RING.dock[t.slot]);
+      if (!slot) {
+        slot = document.createElement('div');
+        slot.id = 'dslot';
+        slot.className = 'slot';
+        $('wheel').appendChild(slot);
+      }
+      slot.style.left = (p.x - 28) + 'px';
+      slot.style.top = (p.y - 28) + 'px';
+    } else if (slot) slot.remove();
+  }
+  function endDrag() {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    $('ghost').hidden = true;
+    const slot = $('dslot');
+    if (slot) slot.remove();
+    const t = dropTarget(d.x, d.y);
+    const fromRing = d.from === 'ring';
+    const item = fromRing ? state.favs[d.i] : null;
+    if (t.kind === 'trash' || (t.kind === 'off' && (fromRing || d.from === 'dock'))) {
+      if (fromRing) { unpinAt(d.i); toast('Taken off the wheel'); }
+      else if (d.from === 'dock') { state.dock[d.slot] = null; save(); toast('Taken out of the dock'); }
+    } else if (t.kind === 'dock' && d.a) {
+      state.dock[t.slot] = { p: d.a.p, c: d.a.c };
+      if (d.from === 'dock' && d.slot !== t.slot) state.dock[d.slot] = null;
+      save(); toast(label(d.a) + ' is in the dock');
+    } else if (t.kind === 'onto' && d.a) {
+      const target = ringList[t.n];
+      if (target && target.kind === 'folder') {
+        const f = target.f;
+        if (!f.apps.some((x) => C.key(x) === C.key(d.a))) f.apps.push({ p: d.a.p, c: d.a.c });
+        if (fromRing) state.favs.splice(d.i, 1);
+        tidyFavs(); save(); toast('Added to ' + f.name);
+      } else if (target && target.kind === 'pin' && !(fromRing && target.i === d.i)) {
+        const other = state.favs[target.i];
+        const list = [{ p: other.p, c: other.c }, { p: d.a.p, c: d.a.c }];
+        const removeAt = fromRing ? d.i : -1;
+        const keepAt = target.i;
+        state.favs[keepAt] = { id: 'f' + Date.now().toString(36), name: 'Folder', g: other.g || 'projects', apps: list, cover: false };
+        if (removeAt >= 0) state.favs.splice(removeAt, 1);
+        tidyFavs(); save();
+        const fi = state.favs.findIndex((x) => C.isFolder(x) && x.apps.length === 2 && C.key(x.apps[1]) === C.key(d.a));
+        renderWheel(false);
+        buzz('click');
+        if (fi >= 0) openSheet({ type: 'rename', i: fi });
+        return;
+      }
+    } else if (t.kind === 'ring') {
+      if (fromRing) {
+        let at = t.at;
+        state.favs.splice(d.i, 1);
+        if (at > d.i) at -= 1;
+        state.favs.splice(at, 0, item);
+        save();
+      } else if (d.a) {
+        if (!pinApp(d.a, t.at)) toast(label(d.a) + ' is already on the wheel');
+        else toast('Pinned ' + label(d.a));
+        if (d.from === 'dock') { /* a dock app copied onto the ring keeps its dock spot */ }
+      }
+    }
+    buzz('tick');
+    renderWheel(false);
+    renderEditbar();
+  }
+
+  // ---- sheets -------------------------------------------------------------------------------
+  function renderSheet() {
+    const s = ui.sheet;
+    if (!s) return;
+    let h = '<div class="grab"></div>';
+    const srow = (act, text, cls, sub, attrs) =>
+      '<button type="button" class="srow ' + (cls || '') + '" data-act="' + act + '"' + (attrs || '') + '><span>' + text + '</span>' + (sub || '') + '</button>';
+    const sw = (act, text, on, sub) =>
+      '<button type="button" class="srow" role="switch" aria-checked="' + on + '" data-act="' + act + '"><span class="stack"><span>' + text + '</span>' +
+      (sub ? '<span class="ssub">' + sub + '</span>' : '') + '</span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></button>';
+    const ok = '<span class="sub ok">' + svg(I.check, 18, 2.4) + '</span>';
+    if (s.type === 'dock') {
+      h += '<h3 class="stitle">Put ' + esc(label(s.app)) + ' in the dock</h3>' +
+        state.dock.map((d, i) => srow('s-dockslot', d ? 'Replace ' + esc(label(d)) : 'Empty spot ' + (i + 1), '',
+          d ? '<span class="sub">' + bub(d, label(d)) + '</span>' : '', ' data-slot="' + i + '"')).join('');
+    } else if (s.type === 'tofolder') {
+      h += '<h3 class="stitle">Put ' + esc(label(s.app)) + ' in a folder</h3>';
+      state.favs.forEach((f, i) => { if (C.isFolder(f)) h += srow('s-tofolder', 'Move to ' + esc(f.name), '', '<span class="sub">' + svg(I.folder, 18) + '</span>', ' data-f="' + i + '"'); });
+      h += srow('s-newfolder', 'New folder with this app', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>');
+    } else if (s.type === 'cat') {
+      const a = s.app;
+      const own = state.cats[a.p];
+      const auto = C.autoCat(byPkg[a.p] || a);
+      h += '<h3 class="stitle">Group for ' + esc(label(a)) + '</h3>' +
+        srow('s-cat', '<span class="stack"><span>Automatic</span><span class="ssub">' + esc(C.CAT_NAME[auto]) + '</span></span>', '', own ? '' : ok, ' data-c=""') +
+        C.CATS.map((c) => srow('s-cat', esc(C.CAT_NAME[c]), '', own === c ? ok : '', ' data-c="' + c + '"')).join('');
+    } else if (s.type === 'info') {
+      const a = s.app;
+      h += '<div class="shead">' + bub(a, label(a)) + '<h3>' + esc(label(a)) + '</h3></div>' + srow('s-open', 'Open') + srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'rename') {
+      const f = state.favs[s.i];
+      if (!f) { ui.sheet = null; return; }
+      h += '<h3 class="stitle">Folder name</h3><form class="rename"><input id="fname" type="text" maxlength="30" value="' + esc(f.name) + '" aria-label="Folder name" autocomplete="off">' +
+        '<button type="submit" class="bb solid">Save</button></form>';
+    } else if (s.type === 'edge') {
+      const counts = C.catCounts(apps, state.cats);
+      const picked = state.edge.filter((g) => g !== 'pinned');
+      h += '<h3 class="stitle">Groups on the edge</h3><div class="ssub" style="padding:0 2px 10px">Pinned is always first. Pick up to 3 more.</div>' +
+        C.CATS.filter((c) => counts[c]).map((c) => srow('s-edgeg', esc(C.CAT_NAME[c]) + ' <span class="ssub">· ' + counts[c] + '</span>', '', picked.indexOf(c) >= 0 ? ok : '', ' data-g="' + c + '"')).join('');
+    } else if (s.type === 'colors') {
+      const cur = C.themeFor(state);
+      h += '<h3 class="stitle">Colors</h3>' +
+        sw('s-tauto', 'Change with the month', state.theme.auto, state.theme.auto ? 'Switches on the 1st. Now: ' + cur.month + ', ' + cur.name : 'Keeping ' + cur.month + ', ' + cur.name + ' all year') +
+        sw('s-tpat', 'Seasonal pattern', state.theme.pattern, 'Faint shapes behind the clock') +
+        '<div class="slabel">' + (state.theme.auto ? 'TAP A MONTH TO PREVIEW IT' : 'TAP A MONTH TO KEEP IT') + '</div><div class="months">' +
+        C.THEMES.map((t, k) => {
+          const on = ui.preview ? ui.preview === k + 1 : cur.key === t.key;
+          return '<button type="button" class="mtile" data-act="s-month" data-m="' + (k + 1) + '" aria-pressed="' + on + '" style="background:' + t.bg + ';border-color:' + (on ? t.acc : t.chipb) + '">' +
+            '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">' + C.MOTIFS[t.motif].split('{c}').join(t.mcol) + '</svg>' +
+            '<span class="stack"><span>' + t.month + '</span><span style="color:' + t.acctext + '">' + t.name + '</span></span><i style="background:' + t.acc + '"></i></button>';
+        }).join('') + '</div>';
+    } else {
+      const perm = (act, text, sub, on) => srow(act, '<span class="stack"><span>' + text + '</span><span class="ssub">' + sub + '</span></span>', '', on ? '<span class="sub ok">On</span>' : '<span class="sub go">Turn on</span>');
+      const t = C.themeFor(state);
+      h += '<h3 class="stitle">Launcher settings</h3>' +
+        srow('s-colors', '<span class="stack"><span>Colors</span><span class="ssub">' + (state.theme.auto ? 'Changes with the month · ' : 'Kept · ') + t.month + ', ' + t.name + '</span></span>', '', '<span class="sub">' + svg(I.palette, 18) + '</span>') +
+        srow('s-edit', 'Edit the wheel', '', '<span class="sub">' + svg(I.pencil, 18) + '</span>') +
+        sw('s-tips', 'Gesture tips on the home screen', state.tips) +
+        '<div class="srow static"><span class="stack"><span>Vibration</span><span class="ssub">Taps as you spin, hold and slide</span></span>' +
+          '<span class="seg" role="group" aria-label="Vibration">' +
+          [['off', 'Off'], ['light', 'Light'], ['strong', 'Strong']].map((o) =>
+            '<button type="button" data-act="s-haptics" data-v="' + o[0] + '" aria-pressed="' + (state.haptics === o[0]) + '">' + o[1] + '</button>').join('') +
+          '</span></div>' +
+        perm('s-notif', 'Notifications', 'Inbox, counts on the wheel, music card', status.notif) +
+        perm('s-usage', 'App usage', 'Puts your most used apps first in each group', status.usage) +
+        perm('s-contacts', 'Contacts in search', 'Find people when you search', status.contacts) +
+        perm('s-lock', 'Double-tap to lock', 'Double-tap an empty spot', status.lock) +
+        srow('s-home', status.isDefault ? 'Ticker is your home app' : 'Make Ticker your home app', '', status.isDefault ? '<span class="sub ok">On</span>' : '<span class="sub go">Set</span>') +
+        srow('s-android', 'Android settings') +
+        '<div class="slabel">BACKUP</div>' +
+        '<div class="bcard"><div class="bhead"><span class="bico' + (state.backup.last ? ' ok' : '') + '" aria-hidden="true">' + svg(state.backup.last ? I.check : I.cloud, 20, 2.2) + '</span>' +
+          '<span class="stack"><span class="bt" role="status">' + esc(C.backupLabel(state.backup.last, Date.now())) + '</span><span class="ssub">Wheel, folders, dock, groups and colors</span></span></div>' +
+          '<div class="bbtns"><button type="button" class="bb solid" data-act="s-backup">Back up now</button><button type="button" class="bb" data-act="s-restore">Restore</button></div></div>' +
+        sw('s-auto', 'Daily backup', state.backup.auto, 'Saves once a day and keeps the last 7') +
+        '<div class="srow static"><span>Saved to</span><span class="sub">' + ((status.sdk || 0) >= 29 ? 'Downloads › Ticker' : 'Ticker’s app folder') + '</span></div>' +
+        '<div class="sfoot">Ticker Launcher, Orbit · build ' + esc(BUILD) + '</div>';
+    }
+    $('sheet').innerHTML = h;
   }
 
   // ---- backup -------------------------------------------------------------------------
   function backupPayload() {
     return JSON.stringify({
       app: 'ticker-launcher',
-      v: 1,
+      v: 2,
       at: Date.now(),
       state: {
-        favs: state.favs, dock: state.dock, boxes: state.boxes, filter: state.filter, accent: state.accent,
-        hint: state.hint, haptics: state.haptics, backup: { auto: state.backup.auto }, cats: state.cats
+        favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
+        edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies
       }
     });
   }
@@ -1040,60 +1143,72 @@
 
   // ---- taps ---------------------------------------------------------------------------
   function act(name, el) {
-    const i = Number(el.dataset.i);
-    const k = el.dataset.k;
+    const k = el.dataset ? el.dataset.k : null;
     switch (name) {
-      case 'alarms': call('open', 'alarms'); break;
       case 'settings': openSheet({ type: 'settings' }); break;
+      case 'tipsok': state.tips = false; save(); renderTips(); break;
+      case 'inbox': openInbox(); break;
+      case 'search': openSearch(); break;
       case 'edit': setEditing(true); break;
       case 'done': setEditing(false); buzz('click'); break;
-      case 'filter': state.filter = el.dataset.f; save(); collapse(); buzz('tick'); renderFavs(); break;
-      case 'hidehint': state.hint = false; save(); renderFavs(); break;
-
-      case 'box': {
-        if (ui.editing) { openSheet({ type: 'box', i: i }); break; }
-        const st = state.boxes[i];
-        const kind = st[Math.min(state.boxPos[i] || 0, st.length - 1)];
-        if (kind === 'battery') call('open', 'battery');
-        else if (kind === 'alarm') call('open', 'alarms');
-        else if (kind === 'storage') call('open', 'storage');
-        else if (kind === 'new') openInbox();
-        else if (kind === 'screen') { if (status.usage) call('open', 'wellbeing'); else openSheet({ type: 'settings' }); }
-        else if (kind === 'event') {
-          if (!status.calendar) call('askPerm', 'calendar');
-          else if (extras.event && extras.event.id) { leftAt = Date.now(); call('openEvent', String(extras.event.id)); }
-          else call('open', 'calendar');
-        } else if (kind === 'weather') { if (!status.location) call('askPerm', 'location'); else call('webSearch', 'weather'); }
-        else if (kind === 'steps') { if (extras.steps && extras.steps.why === 'perm') call('askPerm', 'activity'); else call('open', 'health'); }
-        else if (kind === 'data') { if (!status.usage) openSheet({ type: 'settings' }); else call('open', 'data'); }
+      case 'grp': setGroup(el.dataset.g); break;
+      case 'fback': closeFolder(); break;
+      case 'fsheet': {
+        const i = state.favs.findIndex((x) => C.isFolder(x) && x.id === ui.folder);
+        if (i >= 0) openSheet({ type: 'rename', i: i });
         break;
       }
-
-      case 'fav': launch(state.favs[i], el); break;
-      case 'fapp': { const f = state.favs[i]; launch(f && f.apps[Number(el.dataset.j)], el); break; }
-      case 'fcover': { const f = state.favs[i]; launch(f && f.apps[0], el); break; }
-      case 'fold': {
-        const f = state.favs[i];
-        ui.folder = ui.folder === f.id ? null : f.id;
-        buzz('tick');
-        renderFavs();
-        if (ui.folder) scrollRowIntoView('.frow.folder.open');
+      case 'ring': {
+        const it = ringList[Number(el.dataset.n)];
+        if (!it || ui.editing) break;
+        if (it.kind === 'folder') {
+          if (it.f.cover && it.f.apps.length) launch(it.f.apps[0], el); else openFolder(it.f.id);
+        } else launch(it.a, el);
         break;
       }
-      case 'frm': takeOut(i, Number(el.dataset.j)); buzz('tick'); renderFavs(); break;
-      case 'fadd': openDrawer('folder', null, state.favs[i].id); break;
-      case 'fren': openSheet({ type: 'rename', i: i }); break;
-      case 'newfold': { const at = newFolder(state.favs.length); buzz('tick'); renderFavs(); openSheet({ type: 'rename', i: at }); break; }
-      case 'nexp': toggleOpen(el.dataset.p); break;
-      case 'nopen': { const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); collapse(); renderFavs(); closeInbox(); break; }
+      case 'dockapp': {
+        const i = Number(el.dataset.i);
+        const d = state.dock[i];
+        if (ui.editing || !d) openDrawer('dock', { slot: i }); else launch(d, el);
+        break;
+      }
+      case 'rmring': unpinAt(Number(el.dataset.i)); buzz('tick'); renderWheel(false); renderEditbar(); break;
+      case 'rmdock': state.dock[Number(el.dataset.i)] = null; save(); buzz('tick'); renderWheel(false); break;
+      case 'edge': openSheet({ type: 'edge' }); break;
+      case 'tadd': { const a = byKey[k]; if (a && pinApp(a)) { buzz('tick'); toast('Pinned ' + a.l); renderWheel(false); renderEditbar(); } break; }
+      case 'tmore': openDrawer('pin'); break;
+      case 'mopen': { const r = rectOf(el); leftAt = Date.now(); call('mediaOpen', r[0], r[1], r[2], r[3]); break; }
+      case 'mcmd': {
+        const c = el.dataset.c;
+        call('mediaCmd', c);
+        buzz('click');
+        if (c === 'play' || c === 'pause') {
+          media.playing = c === 'play';
+          mediaPending = { key: mediaKeyOf(media), playing: media.playing, until: Date.now() + 3000 };
+          media.pos = mediaPos(); media.at = 0; media.now = 0; mediaAt = Date.now();
+          renderMedia();
+        }
+        setTimeout(() => { loadMedia(); renderMedia(); }, 700);
+        break;
+      }
+      case 'petal': runPetal(Number(el.dataset.n)); break;
+
+      case 'dclose': closeDrawer(); break;
+      case 'dialg': ui.drawer.g = el.dataset.g; buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); break;
+      case 'dopen': launch(byKey[k], el); closeDrawer(); break;
+      case 'dpick': { const a = byKey[k]; if (a) pickInDrawer(a); break; }
+
       case 'iclose': closeInbox(); break;
-      case 'icat': ui.inbox.cat = el.dataset.c; buzz('tick'); $('ilist').scrollTop = 0; renderInbox(); break;
-      case 'iapp': { const p2 = el.dataset.p; launch(byPkg[p2] || { p: p2, c: 'app' }, el); closeInbox(); break; }
+      case 'ifilter': ui.inbox.app = el.dataset.p || null; buzz('tick'); $('ilist').scrollTop = 0; renderInbox(); break;
+      case 'imore': ui.inbox.open[el.dataset.p] = true; buzz('tick'); renderInbox(); break;
+      case 'iapp': { const p = el.dataset.p; launch(byPkg[p] || { p: p, c: 'app' }, el); closeInbox(); break; }
+      case 'nopen': { const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); closeInbox(); break; }
+      case 'qreply': if (sendReply(el.dataset.k, el.dataset.t)) setTimeout(afterNotifChange, 400); break;
       case 'iclear': {
-        const p2 = el.dataset.p;
-        call('dismissAll', p2);
+        const p = el.dataset.p;
+        call('dismissAll', p);
         buzz('tick');
-        inboxData = inboxData.map((g) => (g.p === p2 ? Object.assign({}, g, { items: g.items.filter((x) => !x.clear) }) : g)).filter((g) => g.items.length);
+        inboxData = inboxData.map((g) => (g.p === p ? Object.assign({}, g, { items: g.items.filter((x) => !x.clear) }) : g)).filter((g) => g.items.length);
         renderInbox();
         setTimeout(afterNotifChange, 300);
         break;
@@ -1114,106 +1229,33 @@
         }
         break;
       }
+
+      case 'sclose': closeSearch(); break;
+      case 'rec': ui.query = el.dataset.q; $('q').value = ui.query; renderResults(); $('q').focus(); break;
       case 'res-copy': {
         const v = el.dataset.v;
         call('copy', v);
         buzz('click');
+        remember(ui.query);
         if (!(status.sdk >= 33)) toast('Copied ' + v);
         break;
       }
+      case 'res-app': remember(ui.query); launch(byKey[k], el); closeSearch(); break;
       case 'res-set': {
         const key = el.dataset.k;
-        clearSearch();
-        if (key === 'ticker') openSheet({ type: 'settings' });
-        else { leftAt = Date.now(); call('openSetting', key); }
+        remember(ui.query);
+        closeSearch();
+        if (key === 'ticker') openSheet({ type: 'settings' }); else { leftAt = Date.now(); call('openSetting', key); }
         break;
       }
-      case 'nclear': call('dismissAll', el.dataset.p); collapse(); buzz('tick'); setTimeout(afterNotifChange, 250); renderFavs(); break;
-      case 'rm':
-        if (C.isFolder(state.favs[i])) ungroup(i);
-        else { state.favs.splice(i, 1); save(); }
-        buzz('tick');
-        renderFavs();
-        break;
-      case 'grp': state.favs[i].g = C.cycle(C.GROUPS, state.favs[i].g); save(); buzz('tick'); renderFavs(); break;
-      case 'up': state.favs = C.move(state.favs, i, -1); save(); buzz('tick'); renderFavs(); break;
-      case 'down': state.favs = C.move(state.favs, i, 1); save(); buzz('tick'); renderFavs(); break;
-      case 'add': openDrawer('fav'); break;
-
-      case 'mopen': { const r = rectOf(el); leftAt = Date.now(); call('mediaOpen', r[0], r[1], r[2], r[3]); break; }
-      case 'mcmd': {
-        const c = el.dataset.c;
-        call('mediaCmd', c);
-        buzz('tick');
-        if (c === 'play' || c === 'pause') {
-          media.pos = mediaPos();
-          media.now = 0; media.at = 0; mediaAt = Date.now();
-          media.playing = c === 'play';
-          mediaPending = { key: mediaKeyOf(media), playing: media.playing, until: Date.now() + 3000 };
-          renderMedia();
-        } else mediaPending = null;
-        break;
-      }
-
-      case 'dock': {
-        const d = state.dock[i];
-        if (ui.editing || !d) openDrawer('dock', i);
-        else launch(d, el);
-        break;
-      }
-      case 'apps': openDrawer('browse'); break;
-
-      case 'dclose': closeDrawer(); break;
-      case 'dcat': ui.drawer.cat = el.dataset.c; buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); break;
-      case 'dopen': launch(byKey[k], el); closeDrawer(); break;
-      case 'dpick': {
-        const a = byKey[k];
-        if (!a || !ui.drawer) break;
-        if (ui.drawer.mode === 'fav') {
-          state.favs.push({ p: a.p, c: a.c, g: C.guessGroup(a.l) });
-          save();
-          buzz('tick');
-          toast('Added ' + a.l);
-          renderFavs();
-          renderDrawer();
-        } else if (ui.drawer.mode === 'folder') {
-          const f = state.favs.find((x) => C.isFolder(x) && x.id === ui.drawer.fid);
-          if (f) {
-            f.apps.push({ p: a.p, c: a.c });
-            save();
-            buzz('tick');
-            toast('Added ' + a.l + ' to ' + f.name);
-            renderFavs();
-            renderDrawer();
-          }
-        } else if (ui.drawer.mode === 'dock') {
-          state.dock[ui.drawer.slot] = { p: a.p, c: a.c };
-          save();
-          buzz('tick');
-          closeDrawer();
-          renderDock();
-        }
-        break;
-      }
-
-      case 'res-app': launch(byKey[k], el); clearSearch(); break;
-      case 'res-contact': call('openContact', String(el.dataset.id), String(el.dataset.key)); clearSearch(); break;
-      case 'res-web': call('webSearch', ui.query.trim()); clearSearch(); break;
+      case 'res-contact': remember(ui.query); call('openContact', String(el.dataset.id), String(el.dataset.key)); closeSearch(); break;
+      case 'res-web': remember(ui.query); call('webSearch', ui.query.trim()); closeSearch(); break;
 
       case 's-open': launch(ui.sheet.app, null); closeSheet(); closeDrawer(); break;
-      case 's-fav': state.favs.push({ p: ui.sheet.app.p, c: ui.sheet.app.c, g: C.guessGroup(label(ui.sheet.app)) }); save(); toast('Added to favorites'); closeSheet(); renderAll(); break;
-      case 's-unfav': {
-        const key = C.key(ui.sheet.app);
-        state.favs = state.favs.filter((f) => C.key(f) !== key);
-        save(); toast('Removed from favorites'); closeSheet(); renderAll();
-        break;
-      }
-      case 's-redock': { const slot = ui.sheet.slot; closeSheet(); openDrawer('dock', slot); break; }
-      case 's-todock': openSheet({ type: 'dock', app: ui.sheet.app }); break;
       case 's-dockslot': {
         const a = ui.sheet.app;
         state.dock[Number(el.dataset.slot)] = { p: a.p, c: a.c };
-        save(); buzz('click'); toast('Added to the dock'); closeSheet(); renderDock();
+        save(); buzz('click'); toast(label(a) + ' is in the dock'); closeSheet(); renderWheel(false);
         break;
       }
       case 's-tofolder': {
@@ -1222,65 +1264,59 @@
         const key = C.key(a);
         state.favs = state.favs.filter((f) => C.isFolder(f) || C.key(f) !== key);
         if (!target.apps.some((x) => C.key(x) === key)) target.apps.push({ p: a.p, c: a.c });
-        save(); buzz('click'); toast('Moved to ' + target.name); closeSheet(); renderFavs();
+        save(); buzz('click'); toast('Moved to ' + target.name); closeSheet(); renderWheel(false);
         break;
       }
       case 's-newfolder': {
         const a = ui.sheet.app;
-        const at = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === C.key(a));
-        if (at < 0) break;
-        const g = state.favs[at].g;
-        state.favs.splice(at, 1);
-        newFolder(at, [{ p: a.p, c: a.c }], g);
-        ui.folder = state.favs[at].id;
-        buzz('click'); renderFavs(); openSheet({ type: 'rename', i: at });
+        let at = state.favs.findIndex((f) => !C.isFolder(f) && C.key(f) === C.key(a));
+        if (at >= 0) state.favs.splice(at, 1); else at = state.favs.length;
+        const fi = newFolder(at, [{ p: a.p, c: a.c }]);
+        buzz('click'); renderWheel(false); openSheet({ type: 'rename', i: fi });
         break;
       }
-      case 's-outfolder': takeOut(ui.sheet.i, ui.sheet.j); closeSheet(); renderFavs(); break;
-      case 's-main': {
-        const f = state.favs[ui.sheet.i];
-        const a = f.apps.splice(ui.sheet.j, 1)[0];
-        f.apps.unshift(a);
-        save(); buzz('tick'); toast(label(a) + ' is now the main app'); closeSheet(); renderFavs();
-        break;
-      }
-      case 's-fopen': { const f = state.favs[ui.sheet.i]; ui.folder = ui.folder === f.id ? null : f.id; closeSheet(); renderFavs(); break; }
-      case 's-fadd': { const f = state.favs[ui.sheet.i]; closeSheet(); openDrawer('folder', null, f.id); break; }
-      case 's-fren': openSheet({ type: 'rename', i: ui.sheet.i }); break;
-      case 's-fcover': { const f = state.favs[ui.sheet.i]; f.cover = !f.cover; save(); buzz('tick'); renderSheet(); renderFavs(); break; }
-      case 's-fgrp': { const f = state.favs[ui.sheet.i]; f.g = C.cycle(C.GROUPS, f.g); save(); buzz('tick'); renderSheet(); renderFavs(); break; }
-      case 's-fungroup': ungroup(ui.sheet.i); closeSheet(); renderFavs(); break;
-      case 's-box': {
-        const k2 = el.dataset.k;
-        const i2 = ui.sheet.i;
-        const before = state.boxes[i2];
-        state.boxes[i2] = C.toggleStack(before, k2);
-        if (state.boxes[i2].indexOf(k2) >= 0 && before.indexOf(k2) < 0) state.boxPos[i2] = state.boxes[i2].length - 1;
-        state.boxPos[i2] = Math.min(state.boxPos[i2] || 0, state.boxes[i2].length - 1);
-        save(); buzz('tick');
-        loadExtras(); renderSheet(); renderTiles();
-        if (state.boxes[i2].indexOf(k2) >= 0) needPerm(k2);
-        break;
-      }
-      case 's-lock': call('open', 'lock'); break;
-      case 's-undock': state.dock[ui.sheet.slot] = null; save(); closeSheet(); renderDock(); break;
-      case 's-info': call('info', ui.sheet.app.p); closeSheet(); break;
-      case 's-group': openSheet({ type: 'cat', app: ui.sheet.app }); break;
       case 's-cat': {
         const a = ui.sheet.app;
         const c = el.dataset.c;
         if (c) state.cats[a.p] = c; else delete state.cats[a.p];
-        save();
-        buzz('click');
+        save(); buzz('click');
         toast(label(a) + ' is in ' + C.CAT_TAG[catFor(a)]);
-        closeSheet();
+        closeSheet(); renderWheel(false);
         if (ui.drawer) renderDrawer();
-        if (ui.inbox) renderInbox();
         break;
       }
+      case 's-edgeg': {
+        const g = el.dataset.g;
+        let picked = state.edge.filter((x) => x !== 'pinned');
+        if (picked.indexOf(g) >= 0) picked = picked.filter((x) => x !== g);
+        else if (picked.length < 3) picked.push(g);
+        else { toast('Three groups at most. Take one off first.'); break; }
+        state.edge = ['pinned'].concat(picked);
+        save(); buzz('tick'); renderSheet(); renderWheel(false);
+        break;
+      }
+      case 's-colors': openSheet({ type: 'colors' }); break;
+      case 's-tauto': {
+        const cur = C.themeFor(state);
+        state.theme.auto = !state.theme.auto;
+        if (!state.theme.auto) state.theme.month = ui.preview || C.THEMES.indexOf(cur) + 1;
+        ui.preview = 0;
+        save(); buzz('tick'); applyTheme(); renderSheet();
+        break;
+      }
+      case 's-tpat': state.theme.pattern = !state.theme.pattern; save(); buzz('tick'); applyTheme(); renderSheet(); break;
+      case 's-month': {
+        const m = Number(el.dataset.m);
+        if (state.theme.auto) ui.preview = ui.preview === m ? 0 : m;
+        else { state.theme.month = m; save(); }
+        buzz('tick'); applyTheme(); renderSheet();
+        break;
+      }
+      case 's-lock': call('open', 'lock'); break;
+      case 's-info': call('info', ui.sheet.app.p); closeSheet(); break;
       case 's-uninstall': call('uninstall', ui.sheet.app.p); closeSheet(); break;
-      case 's-edit': setEditing(true); break;
-      case 's-accent': state.accent = el.dataset.c; save(); buzz('tick'); renderAll(); break;
+      case 's-edit': closeSheet(); setEditing(true); break;
+      case 's-tips': state.tips = !state.tips; save(); buzz('tick'); renderSheet(); renderTips(); break;
       case 's-haptics': state.haptics = el.dataset.v; save(); buzz('click'); renderSheet(); break;
       case 's-usage': call('open', 'usage'); break;
       case 's-notif': call('open', 'notif'); break;
@@ -1293,136 +1329,194 @@
     }
   }
 
-  // Long press: a menu for that app.
-  function longPress(el) {
-    const kind = el.dataset.lp;
-    const li = Number(el.dataset.i);
-    const lj = Number(el.dataset.j);
-    if (kind === 'fav') openSheet({ type: 'app', src: 'fav', app: state.favs[li] });
-    else if (kind === 'fapp') openSheet({ type: 'app', src: 'fapp', i: li, j: lj, app: state.favs[li].apps[lj] });
-    else if (kind === 'fold') openSheet({ type: 'folder', i: li });
-    else if (kind === 'app') openSheet({ type: 'app', app: byKey[el.dataset.k] });
-    else if (kind === 'dock') openSheet({ type: 'app', app: state.dock[Number(el.dataset.i)], slot: Number(el.dataset.i) });
-  }
-
-  let lpTimer = null;
-  let lpEl = null;
-  let lpX = 0;
-  let lpY = 0;
-  let swallow = false;
-  let sw = null;
-  function cancelLp() { clearTimeout(lpTimer); lpTimer = null; lpEl = null; }
+  // ---- touch: spin, hold, drag, swipe ------------------------------------------------------
+  let swallowAt = 0;   // the click that ends a hold, spin or drag is not a tap
+  let pt = null;
+  let holdTimer = null;
+  const HOLD_MS = 450;
+  const inWheel = (x, y) => { const d = Math.hypot(x - geo.cx, y - geo.cy); return d > 44 && d < geo.r3 + 34; };
+  function clearHold() { clearTimeout(holdTimer); holdTimer = null; }
 
   document.addEventListener('pointerdown', (e) => {
-    swallow = false;
-    cancelLp();
-    const fg = e.target.closest('.ntfg[data-swipe]');
-    const mc = fg ? null : e.target.closest('.mcard');
-    const ln = fg || mc || ui.editing ? null : e.target.closest('.frow > .fline');
-    const bx = fg || mc || ln || ui.editing ? null : e.target.closest('.box.stack');
-    let type = null;
-    if (fg) type = 'note';
-    else if (mc) type = 'media';
-    else if (ln) type = ln.parentElement.classList.contains('folder') ? 'folder' : 'row';
-    else if (bx) type = 'box';
-    sw = type ? { type: type, el: fg || mc || (ln ? ln : bx.querySelector('.bin')), row: ln ? ln.parentElement : bx, x0: e.clientX, y0: e.clientY, dx: 0, on: false, past: false } : null;
-    const el = e.target.closest('[data-lp]');
-    if (!el || ui.editing) return;
-    lpEl = el; lpX = e.clientX; lpY = e.clientY;
-    lpTimer = setTimeout(() => {
-      const target = lpEl;
-      lpTimer = null; lpEl = null;
-      if (!target || !target.isConnected) return;
-      swallow = true;
-      buzz('click');
-      longPress(target);
-    }, 450);
-  });
-  document.addEventListener('pointermove', (e) => {
-    if (lpEl && Math.hypot(e.clientX - lpX, e.clientY - lpY) > 10) cancelLp();
-    if (!sw) return;
-    const dx = e.clientX - sw.x0;
-    const dy = e.clientY - sw.y0;
-    if (!sw.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { sw.on = true; cancelLp(); }
-    if (!sw.on) return;
-    if (sw.type === 'note') sw.dx = Math.min(0, dx);
-    else if (sw.type === 'row' || sw.type === 'folder') sw.dx = Math.max(-150, Math.min(150, dx));
-    else if (sw.type === 'box') sw.dx = Math.max(-60, Math.min(60, dx * 0.6));
-    else sw.dx = dx;
-    sw.el.style.transition = 'none';
-    sw.el.style.transform = 'translateX(' + sw.dx + 'px)';
-    if (sw.type === 'media') sw.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(sw.dx) / 320));
-    if (sw.type === 'row') sw.row.dataset.dir = sw.dx > 0 ? 'r' : 'l';
-    if (sw.type === 'box') sw.el.style.opacity = String(1 - Math.abs(sw.dx) / 120);
-    const limit = { note: 90, media: 100, row: 80, folder: 70, box: 28 }[sw.type];
-    const past = sw.type === 'note' ? sw.dx < -limit : Math.abs(sw.dx) > limit;
-    if (past !== sw.past) { sw.past = past; if (past) buzz('tick'); }
-  });
-  document.addEventListener('pointerup', () => {
-    if (lpTimer) cancelLp();
-    if (sw && sw.on) {
-      swallow = true;
-      const done = sw;
-      if (done.past && done.type === 'note') dismissNote(done.el);
-      else if (done.past && done.type === 'media') hideMedia(done.el, done.dx < 0 ? -1 : 1);
-      else if (done.past && done.type === 'box') flipBox(Number(done.row.dataset.i), done.dx < 0 ? 'l' : 'r');
-      else {
-        done.el.style.transition = 'transform .26s cubic-bezier(.2,.9,.3,1.2), opacity .2s ease';
-        done.el.style.transform = '';
-        done.el.style.opacity = '';
-        if (done.type === 'row') setTimeout(() => { delete done.row.dataset.dir; }, 260);
-        if (done.past && done.type === 'row') rowSwipe(done.row, done.dx > 0 ? 'r' : 'l');
-        if (done.past && done.type === 'folder') {
-          const id = done.row.dataset.fid;
-          ui.folder = ui.folder === id ? null : id;
-          setTimeout(() => { renderFavs(); if (ui.folder) scrollRowIntoView('.frow.folder.open'); }, 120);
-        }
-      }
+    swallowAt = 0;
+    clearHold();
+    if (ui.petals) {
+      // A second touch while the petals are open: pick or close.
+      pt = { kind: 'petals', x0: e.clientX, y0: e.clientY };
+      return;
     }
-    sw = null;
+    const x = e.clientX;
+    const y = e.clientY;
+    const ringEl = e.target.closest('#ring .app, #wheel .dock');
+    const trayEl = e.target.closest('.tapp[data-drag]');
+    const noteEl = e.target.closest('.ntfg[data-swipe]');
+    const cardEl = !noteEl && e.target.closest('.mcard');
+    const holdEl = e.target.closest('[data-hold]');
+    pt = { x0: x, y0: y, x: x, y: y, t0: Date.now(), moved: false, kind: 'screen', el: null, off0: ui.offset };
+    if (noteEl) { pt.kind = 'note'; pt.el = noteEl; return; }
+    if (cardEl) { pt.kind = 'media'; pt.el = cardEl; return; }
+    if (trayEl) { pt.kind = 'tray'; pt.el = trayEl; return; }
+    if (ringEl || (!e.target.closest('#overlay-any') && $('home').contains(e.target) && inWheel(x, y) && !e.target.closest('.chip, .hub, button:not(.app):not(.dock)'))) {
+      pt.kind = 'wheel';
+      pt.el = ringEl;
+      pt.a0 = Math.atan2(y - geo.cy, x - geo.cx);
+      if (ringEl) {
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          if (!pt || pt.moved) return;
+          const t = targetOf(ringEl);
+          if (!t) return;
+          swallowAt = Date.now();
+          if (ui.editing) {
+            if (t.kind === 'dock') startDrag(t, 'dock', pt.x, pt.y);
+            else if (t.kind === 'pin' || t.kind === 'folder') startDrag(t, 'ring', pt.x, pt.y);
+            pt.kind = 'drag';
+          } else {
+            openPetals(t, ringEl);
+            pt.kind = 'hold';
+          }
+        }, ui.editing ? 260 : HOLD_MS);
+      }
+      return;
+    }
+    if (holdEl) {
+      pt.kind = 'row';
+      pt.el = holdEl;
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!pt || pt.moved) return;
+        const t = targetOf(holdEl);
+        if (!t) return;
+        swallowAt = Date.now();
+        openPetals(t, holdEl);
+        pt.kind = 'hold';
+      }, HOLD_MS);
+    }
+  });
+
+  document.addEventListener('pointermove', (e) => {
+    if (!pt) return;
+    const x = e.clientX;
+    const y = e.clientY;
+    pt.x = x; pt.y = y;
+    const dx = x - pt.x0;
+    const dy = y - pt.y0;
+    const far = Math.hypot(dx, dy) > 10;
+    if (far && !pt.moved) { pt.moved = true; if (pt.kind !== 'hold' && pt.kind !== 'drag') clearHold(); }
+    if (pt.kind === 'hold' || pt.kind === 'petals') { hotPetal(x, y); return; }
+    if (pt.kind === 'drag') { moveDrag(x, y); return; }
+    if (pt.kind === 'tray' && far) {
+      if (Math.abs(dy) > Math.abs(dx) && dy > 0) {
+        const a = byKey[pt.el.dataset.k];
+        if (a) { swallowAt = Date.now(); startDrag({ kind: 'app', a: a }, 'tray', x, y); pt.kind = 'drag'; }
+      } else pt.kind = 'scroll';
+      return;
+    }
+    if (pt.kind === 'wheel' && pt.moved) {
+      const n = ringList.length;
+      let delta = (Math.atan2(y - geo.cy, x - geo.cx) - pt.a0) * 180 / Math.PI;
+      if (delta > 180) delta -= 360;
+      if (delta < -180) delta += 360;
+      const max = C.maxOffset(n);
+      let off = pt.off0 - delta / C.RING.step;
+      if (off < 0) off = off / 3;
+      if (off > max) off = max + (off - max) / 3;
+      if (Math.round(off) !== Math.round(ui.offset)) buzz('tick');
+      ui.offset = off;
+      cancelAnimationFrame(spinAnim);
+      placeRing();
+      swallowAt = Date.now();
+      return;
+    }
+    if ((pt.kind === 'note' || pt.kind === 'media') && pt.el) {
+      if (!pt.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) pt.on = true;
+      if (!pt.on) return;
+      const d = pt.kind === 'note' ? Math.min(0, dx) : dx;
+      pt.dx = d;
+      pt.el.style.transition = 'none';
+      pt.el.style.transform = 'translateX(' + d + 'px)';
+      if (pt.kind === 'media') pt.el.style.opacity = String(Math.max(0.25, 1 - Math.abs(d) / 320));
+      const past = pt.kind === 'note' ? d < -90 : Math.abs(d) > 100;
+      if (past !== !!pt.past) { pt.past = past; if (past) buzz('tick'); }
+      swallowAt = Date.now();
+    }
+  }, { passive: true });
+
+  document.addEventListener('pointerup', (e) => {
+    if (swallowAt) swallowAt = Date.now();
+    const p = pt;
+    pt = null;
+    clearHold();
+    if (!p) return;
+    if (p.kind === 'petals') {
+      const k = Array.prototype.findIndex.call(document.querySelectorAll('#petals .pet'), (b) => b.contains(e.target));
+      if (k >= 0) { swallowAt = Date.now(); runPetal(k); }
+      else if (!e.target.closest('.pcard')) { swallowAt = Date.now(); closePetals(); }
+      return;
+    }
+    if (p.kind === 'hold') {
+      if (ui.petals && ui.petals.hot >= 0) runPetal(ui.petals.hot);
+      // Let go without sliding: the petals stay so you can tap one.
+      return;
+    }
+    if (p.kind === 'drag') { endDrag(); return; }
+    if (p.kind === 'wheel' && p.moved) { settleRing(ui.offset); return; }
+    if ((p.kind === 'note' || p.kind === 'media') && p.on) {
+      if (p.past && p.kind === 'note') dismissNote(p.el);
+      else if (p.past && p.kind === 'media') hideMedia(p.el, p.dx < 0 ? -1 : 1);
+      else {
+        p.el.style.transition = 'transform .26s cubic-bezier(.2,.9,.3,1.2), opacity .2s ease';
+        p.el.style.transform = '';
+        p.el.style.opacity = '';
+      }
+      return;
+    }
+    if ((p.kind === 'screen' || p.kind === 'media') && !ui.drawer && !ui.inbox && !ui.search && !ui.sheet && !ui.editing && $('home').contains(e.target)) {
+      const dx = e.clientX - p.x0;
+      const dy = e.clientY - p.y0;
+      if (Math.abs(dy) > 70 && Math.abs(dy) > Math.abs(dx) * 1.3 && Date.now() - p.t0 < 700) {
+        swallowAt = Date.now();
+        if (dy < 0) openDrawer('browse');
+        else openInbox();
+        return;
+      }
+      if (!p.moved && p.kind === 'screen') doubleTap(e);
+    }
   });
   document.addEventListener('pointercancel', () => {
-    cancelLp();
-    if (sw && sw.on) { sw.el.style.transition = 'transform .2s, opacity .2s'; sw.el.style.transform = ''; sw.el.style.opacity = ''; }
-    sw = null;
+    const p = pt;
+    pt = null;
+    clearHold();
+    if (p && p.kind === 'drag') endDrag();
+    if (p && p.kind === 'wheel' && p.moved) settleRing(ui.offset);
   });
-  document.addEventListener('scroll', cancelLp, true);
-  document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-  document.addEventListener('click', (e) => {
-    if (swallow) { swallow = false; e.preventDefault(); return; }
-    const el = e.target.closest('[data-act]');
-    if (!el || el.disabled) return;
-    act(el.dataset.act, el);
-  });
-  $('scrim').addEventListener('click', closeSheet);
-
-  // Swipe a favorite right for its notifications, left to put it in the dock.
-  function rowSwipe(row, dir) {
-    const a = { p: row.dataset.sp, c: row.dataset.sc };
-    if (dir === 'r') {
-      if (!status.notif) { openSheet({ type: 'settings' }); return; }
-      if ((Number(notifs[a.p]) | 0) > 0) { if (ui.open !== a.p) setTimeout(() => toggleOpen(a.p), 120); }
-      else toast('No new notifications from ' + label(a));
-    } else openSheet({ type: 'dock', app: a });
-  }
 
   // Double-tap an empty spot to lock the phone.
   let tapAt = 0;
   let tapX = 0;
   let tapY = 0;
-  const emptySpot = (t) => !t.closest('button, input, label, a, form, .frow, .erow, .mcard, .box, .slot, .nt, .banner, .fedit');
-  $('home').addEventListener('pointerup', (e) => {
-    if (ui.editing || ui.query || ui.sheet || ui.drawer || !emptySpot(e.target)) { tapAt = 0; return; }
+  let lockHinted = false;
+  function doubleTap(e) {
+    if (e.target.closest('button, input, label, a, form, .mcard, .app, .dock, .chip, .hub, .tip')) { tapAt = 0; return; }
     const now = Date.now();
     if (now - tapAt < 330 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) {
       tapAt = 0;
       if (status.lock) { buzz('click'); call('lockScreen'); }
-      else if (!ui.lockHinted) { ui.lockHinted = true; toast('Turn on Double-tap to lock in settings'); }
+      else if (!lockHinted) { lockHinted = true; toast('Turn on Double-tap to lock in settings'); }
     } else { tapAt = now; tapX = e.clientX; tapY = e.clientY; }
-  });
+  }
 
-  // Reply from the list.
+  document.addEventListener('click', (e) => {
+    // Only a real tap right after the finger lifts; a form's own Enter "click" (detail 0) always goes through.
+    if (swallowAt && e.detail !== 0 && Date.now() - swallowAt < 500) { swallowAt = 0; e.preventDefault(); return; }
+    swallowAt = 0;
+    if (e.target === $('scrim')) { closeSheet(); return; }
+    const el = e.target.closest('[data-act]');
+    if (el) act(el.dataset.act, el);
+  });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Replies and folder names.
   document.addEventListener('submit', (e) => {
     const rn = e.target.closest('.rename');
     if (rn) {
@@ -1435,7 +1529,7 @@
       }
       $('fname').blur();
       closeSheet();
-      renderFavs();
+      renderWheel(false);
       return;
     }
     const form = e.target.closest('.reply');
@@ -1444,97 +1538,13 @@
     const input = form.querySelector('.rin');
     const text = input.value.trim();
     if (!text) return;
-    if (call('reply', form.dataset.k, text) === true) {
-      input.value = '';
-      buzz('click');
-      toast('Sent');
-    } else toast('Couldn’t send from here. Open the app to reply.');
+    if (sendReply(form.dataset.k, text)) { input.value = ''; setTimeout(afterNotifChange, 400); }
   });
   document.addEventListener('focusout', (e) => {
-    if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => { if (favsPending) renderFavs(); if (inboxPending) renderInbox(); }, 50);
-  });
-  document.addEventListener('focusin', (e) => {
-    if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => e.target.scrollIntoView({ block: 'nearest' }), 250);
+    if (e.target.classList && e.target.classList.contains('rin')) setTimeout(() => { if (inboxPending) renderInbox(); }, 50);
   });
 
-  // Swipe up for all apps, swipe down for notifications.
-  let sx = 0;
-  let sy = 0;
-  let sOk = false;
-  $('home').addEventListener('touchstart', (e) => {
-    const t = e.touches[0];
-    sx = t.clientX; sy = t.clientY;
-    sOk = e.touches.length === 1 && !ui.query && !e.target.closest('.list, .results, input, .mcard');
-  }, { passive: true });
-  $('home').addEventListener('touchend', (e) => {
-    if (!sOk) return;
-    sOk = false;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - sx;
-    const dy = t.clientY - sy;
-    if (Math.abs(dx) > 60) return;
-    if (dy < -70 && !ui.editing) { cancelLp(); swallow = false; openDrawer('browse'); }
-    else if (dy > 70) { cancelLp(); swallow = false; call('shade'); }
-  }, { passive: true });
-
-  // A–Z: slide a finger down the letters; the letters near it bend out and the list jumps.
-  const az = $('az');
-  let azActive = -1;
-  let azHold = false;
-  let azTimer = null;
-  function azWave(i) {
-    const els = $('azin').querySelectorAll('.azl');
-    const SHIFT = [-26, -17, -9, -3];
-    els.forEach((el, j) => {
-      const d = i < 0 ? 99 : Math.abs(j - i);
-      el.style.transform = d < SHIFT.length ? 'translateX(' + SHIFT[d] + 'px) scale(' + (d === 0 ? 1.45 : d === 1 ? 1.2 : 1.05) + ')' : '';
-      el.classList.toggle('cur', d === 0);
-    });
-    const b = $('azb');
-    if (!b) return;
-    if (i < 0) { b.hidden = true; return; }
-    const el = els[i];
-    b.textContent = C.LETTERS[i];
-    b.style.top = (el.offsetTop + el.offsetHeight / 2 - 28) + 'px';
-    b.hidden = false;
-  }
-  function azJump(i) {
-    const dl = $('dlist');
-    let target = null;
-    for (let j = i; j < C.LETTERS.length && !target; j++) target = dl.querySelector('.secw[data-sec="' + C.LETTERS[j] + '"]');
-    for (let j = i - 1; j >= 0 && !target; j--) target = dl.querySelector('.secw[data-sec="' + C.LETTERS[j] + '"]');
-    if (target) dl.scrollTop = target.offsetTop;
-  }
-  function azAt(y) {
-    const r = $('azin').getBoundingClientRect();
-    const n = C.LETTERS.length;
-    return Math.max(0, Math.min(n - 1, Math.floor(((y - r.top) / r.height) * n)));
-  }
-  function azSet(i) {
-    if (i === azActive) return;
-    azActive = i;
-    buzz('tick');
-    azWave(i);
-    azJump(i);
-  }
-  az.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    try { az.setPointerCapture(e.pointerId); } catch (err) { /* not supported */ }
-    clearTimeout(azTimer);
-    azHold = true;
-    azActive = -1;
-    azSet(azAt(e.clientY));
-  });
-  az.addEventListener('pointermove', (e) => { if (azHold) azSet(azAt(e.clientY)); });
-  const azEnd = () => {
-    if (!azHold) return;
-    azHold = false;
-    azTimer = setTimeout(() => { azActive = -1; azWave(-1); }, 450);
-  };
-  az.addEventListener('pointerup', azEnd);
-  az.addEventListener('pointercancel', azEnd);
-
-  // Search on the home screen.
+  // Search as you type.
   $('q').addEventListener('input', () => { ui.query = $('q').value; renderResults(); });
   $('q').addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
@@ -1543,22 +1553,38 @@
     const top = C.search(apps, q, 1)[0];
     const math = C.calc(q);
     const conv = math ? null : C.convert(q);
-    if (top) launch(top, document.querySelector('[data-act="res-app"]'));
-    else if (math || conv) { act('res-copy', { dataset: { v: math ? math.copy : conv.copy } }); return; }
-    else call('webSearch', q);
-    clearSearch();
+    remember(q);
+    if (top) { launch(top, document.querySelector('[data-act="res-app"]')); closeSearch(); }
+    else if (math || conv) act('res-copy', { dataset: { v: math ? math.copy : conv.copy } });
+    else { call('webSearch', q); closeSearch(); }
   });
-  $('qclear').addEventListener('click', (e) => { e.stopPropagation(); clearSearch(); });
-
-  // Search in all apps.
-  $('dq').addEventListener('input', () => { ui.dq = $('dq').value; $('dlist').scrollTop = 0; renderDrawer(); });
+  $('qclear').addEventListener('click', (e) => { e.stopPropagation(); ui.query = ''; $('q').value = ''; renderResults(); $('q').focus(); });
+  $('dq').addEventListener('input', () => { ui.dq = $('dq').value; renderDrawer(); });
   $('dq').addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !ui.drawer) return;
-    const top = ui.dq ? C.search(apps, ui.dq, 1)[0] : null;
+    if (e.key !== 'Enter' || !ui.drawer || !ui.dq) return;
+    const top = C.search(apps, ui.dq, 1)[0];
     if (!top) return;
-    if (ui.drawer.mode === 'browse') { launch(top); closeDrawer(); }
-    else act('dpick', { dataset: { k: C.key(top) } });
+    if (ui.drawer.mode === 'browse') { launch(top); closeDrawer(); } else pickInDrawer(top);
   });
+
+  // Turn the All apps dial by dragging along it.
+  let dialY = null;
+  $('dial').addEventListener('pointerdown', (e) => { dialY = e.clientY; });
+  $('dial').addEventListener('pointermove', (e) => {
+    if (dialY == null || !ui.drawer) return;
+    const steps = Math.trunc((e.clientY - dialY) / 46);
+    if (!steps) return;
+    const groups = dialGroups();
+    const s = Math.max(0, groups.findIndex((g) => g[0] === ui.drawer.g));
+    const n = Math.max(0, Math.min(groups.length - 1, s - steps));
+    dialY = e.clientY;
+    if (n !== s) { ui.drawer.g = groups[n][0]; swallowAt = Date.now(); buzz('tick'); $('dlist').scrollTop = 0; renderDrawer(); }
+  });
+  const dialEnd = () => { dialY = null; };
+  $('dial').addEventListener('pointerup', dialEnd);
+  $('dial').addEventListener('pointercancel', dialEnd);
+
+  window.addEventListener('resize', () => { renderWheel(false); applyTheme(); });
 
   // ---- the phone calls these ---------------------------------------------------------
   window.T = {
@@ -1574,13 +1600,10 @@
           void h.offsetWidth;
           h.classList.add('back');
         }
-        loadHist(false);
         refresh();
       }
-      else if (name === 'weather') { extras.weather = status.location ? ask('weather', {}) || {} : {}; renderTiles(); }
-      else if (name === 'steps') { extras.steps = ask('steps', {}) || {}; if (state.boxes.some((st, i) => st[Math.min(state.boxPos[i] || 0, st.length - 1)] === 'steps')) renderTiles(); }
       else if (name === 'launchfail') toast('Couldn’t open that app');
-      else if (name === 'perm') { loadHist(true); refresh(); }
+      else if (name === 'perm') refresh();
       else if (name === 'home') goHome();
       else if (name === 'back') goBack();
     },
@@ -1596,7 +1619,7 @@
       state.backup.last = last;
       if (apps.length) C.prune(state, apps);
       save();
-      collapse();
+      ui.group = state.group;
       closeSheet();
       renderAll();
       buzz('click');
@@ -1611,7 +1634,7 @@
   autoBackup();
   setInterval(() => {
     const c = C.clock(new Date());
-    if (c.time + c.ampm !== lastMinute) renderHead();
+    if (c.time + c.ampm !== lastMinute) { renderClock(); applyTheme(); }
     if (media.playing) tickMedia();
   }, 1000);
   setInterval(() => { if (!document.hidden) refresh(); }, 60000);

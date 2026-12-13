@@ -296,4 +296,60 @@ test('search finds settings pages', () => {
   assert.deepStrictEqual(k('spotify'), []);
 });
 
+test('Orbit settings keep only valid values', () => {
+  const d = C.defaults();
+  assert.deepStrictEqual(d.edge, ['pinned', 'mine', 'social', 'media']);
+  assert.deepStrictEqual(d.theme, { auto: true, pattern: true, month: 0 });
+  const s = C.load(JSON.stringify({ edge: ['social', 'junk', 'social', 'media', 'tools', 'games'], group: 'nope',
+    theme: { auto: false, pattern: false, month: 13 }, tips: false, replies: ['  Hi  ', '', 7], recent: ['a', 'a', ' b ', 3] }));
+  assert.deepStrictEqual(s.edge, ['pinned', 'social', 'media', 'tools']);
+  assert.strictEqual(s.group, 'pinned');
+  assert.deepStrictEqual(s.theme, { auto: false, pattern: false, month: 0 });
+  assert.strictEqual(s.tips, false);
+  assert.deepStrictEqual(s.replies, ['Hi']);
+  assert.deepStrictEqual(s.recent, ['a', 'b']);
+  assert.strictEqual(C.load(JSON.stringify({ theme: { month: 7 } })).theme.month, 7);
+});
+
+test('monthly colors follow the month unless one is kept', () => {
+  assert.strictEqual(C.THEMES.length, 12);
+  assert.strictEqual(C.themeFor(C.defaults(), new Date(2026, 11, 13)).name, 'Evergreen');
+  assert.strictEqual(C.themeFor(C.defaults(), new Date(2027, 0, 1)).name, 'Frost');
+  assert.strictEqual(C.themeFor({ theme: { auto: false, month: 6 } }, new Date(2026, 11, 13)).name, 'Sunshine');
+  assert.strictEqual(C.themeFor({ theme: { auto: true, month: 6 } }, new Date(2026, 9, 2)).name, 'Pumpkin');
+  C.THEMES.forEach((th) => { assert.ok(C.MOTIFS[th.motif] && C.MOTIFS[th.motif2], th.key); assert.ok(/^#[0-9A-F]{6}$/.test(th.acc), th.key); });
+  const p = C.pattern(C.THEMES[0], 400);
+  assert.strictEqual(p.length, 10);
+  assert.ok(p[0].inner.indexOf('{c}') < 0 && p[0].inner.indexOf('#A9D8FF') >= 0);
+});
+
+test('the wheel is laid out from the bottom-right corner', () => {
+  const g = C.wheel(390, 844);
+  assert.deepStrictEqual([g.cx, g.cy, g.r2], [330, 784, 212]);
+  const p = C.polar(g, g.r2, 270);
+  assert.ok(Math.abs(p.x - 330) < 0.01 && Math.abs(p.y - 572) < 0.01);
+  assert.strictEqual(C.wheel(300, 700).s, 0.86);
+  assert.strictEqual(C.slotAngle(0, 0), 186);
+  assert.strictEqual(C.slotAngle(2, 1), 207);
+  assert.strictEqual(C.slotFade(200), 1);
+  assert.strictEqual(C.slotFade(150), 0);
+  assert.ok(C.slotFade(170) > 0 && C.slotFade(170) < 1);
+  assert.strictEqual(C.maxOffset(3), 0);
+  assert.strictEqual(C.maxOffset(9), 4);
+  const q = C.polar(g, g.r2, 228);
+  assert.strictEqual(C.slotAt(g, q.x, q.y, 0, 5), 2);
+  assert.strictEqual(C.slotAt(g, q.x, q.y, 2, 9), 4);
+  assert.strictEqual(C.slotAt(g, q.x, q.y, 0, 1), 1);
+});
+
+test('edge groups and group rings', () => {
+  const counts = { mine: 5, social: 3, media: 0, tools: 2 };
+  assert.deepStrictEqual(C.edgeGroups(C.defaults(), counts), ['pinned', 'mine', 'social']);
+  assert.deepStrictEqual(C.edgeGroups({ edge: [] }, counts), ['pinned', 'mine', 'social', 'tools']);
+  const list = [{ p: 'com.spotify.music', l: 'Spotify' }, { p: 'com.google.android.youtube', l: 'YouTube' }, { p: 'x.photos', l: 'Photos' }];
+  assert.deepStrictEqual(C.groupApps(list, {}, 'media', { 'com.google.android.youtube': 50 }).map((a) => a.l), ['YouTube', 'Photos', 'Spotify']);
+  assert.deepStrictEqual(C.addRecent(['b', 'a'], ' a '), ['a', 'b']);
+  assert.strictEqual(C.addRecent(['1', '2', '3', '4', '5', '6'], 'x').length, 6);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));
