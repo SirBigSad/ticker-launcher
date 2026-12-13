@@ -33,7 +33,7 @@
       group: 'pinned',
       theme: { auto: true, pattern: true, month: 0 },
       icons: 'pro',
-      lock: { on: false, clock: 'big', notif: 'all', replies: true, music: true },
+      lock: { on: false, clock: 'big', notif: 'all', replies: true, music: true, priv: [] },
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -136,7 +136,8 @@
         clock: l.clock === 'stacked' ? 'stacked' : 'big',
         notif: ['all', 'names', 'off'].indexOf(l.notif) >= 0 ? l.notif : 'all',
         replies: l.replies !== false,
-        music: l.music !== false
+        music: l.music !== false,
+        priv: Array.isArray(l.priv) ? l.priv.filter((p, i, a) => typeof p === 'string' && /^[A-Za-z0-9_.]{1,150}$/.test(p) && a.indexOf(p) === i).slice(0, 100) : []
       };
     }
     if (d.tips === false) s.tips = false;

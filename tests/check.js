@@ -395,11 +395,11 @@ test('the icon setting and color blending', () => {
 
 test('lock screen settings keep only valid values', () => {
   const d = C.defaults().lock;
-  assert.deepStrictEqual(d, { on: false, clock: 'big', notif: 'all', replies: true, music: true });
-  const l = C.load(JSON.stringify({ lock: { on: true, clock: 'stacked', notif: 'names', replies: false, music: false } })).lock;
-  assert.deepStrictEqual(l, { on: true, clock: 'stacked', notif: 'names', replies: false, music: false });
-  const w = C.load(JSON.stringify({ lock: { on: 'yes', clock: 'huge', notif: 'all-of-it' } })).lock;
-  assert.deepStrictEqual(w, { on: false, clock: 'big', notif: 'all', replies: true, music: true });
+  assert.deepStrictEqual(d, { on: false, clock: 'big', notif: 'all', replies: true, music: true, priv: [] });
+  const l = C.load(JSON.stringify({ lock: { on: true, clock: 'stacked', notif: 'names', replies: false, music: false, priv: ['com.chase.sig.android'] } })).lock;
+  assert.deepStrictEqual(l, { on: true, clock: 'stacked', notif: 'names', replies: false, music: false, priv: ['com.chase.sig.android'] });
+  const w = C.load(JSON.stringify({ lock: { on: 'yes', clock: 'huge', notif: 'all-of-it', priv: ['com.a', 'com.a', 7, 'bad pkg!', '<x>'] } })).lock;
+  assert.deepStrictEqual(w, { on: false, clock: 'big', notif: 'all', replies: true, music: true, priv: ['com.a'] });
 });
 
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

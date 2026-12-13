@@ -1103,6 +1103,11 @@
   }
 
   // ---- sheets -------------------------------------------------------------------------------
+  function privSummary() {
+    const names = state.lock.priv.map((p) => byPkg[p] && byPkg[p].l).filter(Boolean);
+    if (!names.length) return 'None. Choose apps whose messages stay hidden';
+    return names.slice(0, 2).join(', ') + (names.length > 2 ? ' and ' + (names.length - 2) + ' more' : '');
+  }
   function renderSheet() {
     const s = ui.sheet;
     if (!s) return;
@@ -1152,12 +1157,28 @@
         '<div class="srow static"><span>Clock</span>' + seg('s-lkclock', 'Clock', [['big', 'Big'], ['stacked', 'Stacked']], L.clock) + '</div>' +
         '<div class="srow static col"><span class="stack"><span>Notifications</span><span class="ssub">What shows before you unlock</span></span>' +
           seg('s-lknotif', 'Notifications', [['all', 'Everything'], ['names', 'App names only'], ['off', 'Hide']], L.notif) + '</div>' +
+        srow('s-lkprivs', '<span class="stack"><span>Private apps</span><span class="ssub">' + privSummary() + '</span></span>', '', '<span class="sub">' + svg('M6.5 10.5h11v9.5h-11z M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5', 18) + '</span>') +
         sw('s-lkreplies', 'Quick replies while locked', L.replies, 'Answer messages without unlocking') +
         sw('s-lkmusic', 'Music card', L.music) +
         '<div class="slabel">ONE-TIME SETUP</div>' +
         setup('s-lkoverlay', 'Show over the lock screen', 'Turn on “Display over other apps” for Ticker', need.overlay) +
         setup('s-lkawake', 'Keep Ticker awake', 'So the battery saver doesn’t stop it', need.awake) +
         srow('s-lktry', '<span class="stack"><span>Try it now</span><span class="ssub">Swipe up to come back</span></span>', '', '<span class="sub">' + svg(I.up, 18, 2.2) + '</span>');
+    } else if (s.type === 'lockpriv') {
+      const P = state.lock.priv;
+      const seen = {};
+      const all = apps.filter((a) => !seen[a.p] && (seen[a.p] = true)).sort((a, b) => a.l.localeCompare(b.l));
+      const money = all.filter((a) => catFor(a) === 'money' && P.indexOf(a.p) < 0);
+      const row = (a) => {
+        const on = P.indexOf(a.p) >= 0;
+        return '<button type="button" class="srow" role="switch" aria-checked="' + on + '" data-act="s-lkpriv" data-p="' + esc(a.p) + '">' +
+          '<span class="pvrow">' + bub(a, a.l) + '<span>' + esc(a.l) + '</span></span><span class="tog' + (on ? ' on' : '') + '"><i></i></span></button>';
+      };
+      h += '<h3 class="stitle">Private apps</h3>' +
+        '<p class="snote">On the lock screen these only show the app’s name and how many are waiting. You see what they say after you unlock.</p>' +
+        (money.length ? srow('s-lkmoney', '<span class="stack"><span>Add your money apps</span><span class="ssub">' + esc(money.slice(0, 3).map((a) => a.l).join(', ')) + (money.length > 3 ? ' and ' + (money.length - 3) + ' more' : '') + '</span></span>', '', '<span class="sub go">Add ' + money.length + '</span>') : '') +
+        (P.length ? '<div class="slabel">PRIVATE</div>' + all.filter((a) => P.indexOf(a.p) >= 0).map(row).join('') : '') +
+        '<div class="slabel">ALL APPS</div>' + all.filter((a) => P.indexOf(a.p) < 0).map(row).join('');
     } else if (s.type === 'colors') {
       const cur = C.themeFor(state);
       h += '<h3 class="stitle">Colors</h3>' +
@@ -1390,6 +1411,22 @@
       case 's-lkon': state.lock.on = !state.lock.on; save(); call('setLock', state.lock.on); buzz('tick'); renderSheet(); break;
       case 's-lkclock': state.lock.clock = el.dataset.v === 'stacked' ? 'stacked' : 'big'; save(); buzz('click'); renderSheet(); break;
       case 's-lknotif': state.lock.notif = ['all', 'names', 'off'].indexOf(el.dataset.v) >= 0 ? el.dataset.v : 'all'; save(); buzz('click'); renderSheet(); break;
+      case 's-lkprivs': openSheet({ type: 'lockpriv' }); break;
+      case 's-lkpriv': {
+        const p = el.dataset.p;
+        const keep = $('sheet').scrollTop;
+        const i = state.lock.priv.indexOf(p);
+        if (i >= 0) state.lock.priv.splice(i, 1);
+        else if (state.lock.priv.length < 100) state.lock.priv.push(p);
+        save(); buzz('tick'); renderSheet();
+        $('sheet').scrollTop = keep;
+        break;
+      }
+      case 's-lkmoney': {
+        apps.forEach((a) => { if (catFor(a) === 'money' && state.lock.priv.indexOf(a.p) < 0 && state.lock.priv.length < 100) state.lock.priv.push(a.p); });
+        save(); buzz('click'); renderSheet();
+        break;
+      }
       case 's-lkreplies': state.lock.replies = !state.lock.replies; save(); buzz('tick'); renderSheet(); break;
       case 's-lkmusic': state.lock.music = !state.lock.music; save(); buzz('tick'); renderSheet(); break;
       case 's-lkoverlay': call('openSetting', 'overlay'); break;

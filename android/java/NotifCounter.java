@@ -1,13 +1,18 @@
 package com.sirbigsad.tickerlauncher;
 
 import android.app.Notification;
+import android.os.Build;
+import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -20,6 +25,12 @@ public class NotifCounter extends NotificationListenerService {
     static volatile Map<String, Integer> counts = Collections.emptyMap();
     static volatile Map<String, List<StatusBarNotification>> byPkg = Collections.emptyMap();
     static volatile boolean connected = false;
+    /** Ongoing notifications worth a live card on the lock screen: deliveries, rides, timers, navigation, progress. */
+    static volatile List<StatusBarNotification> live = Collections.emptyList();
+    private static final Set<String> LIVE_APPS = new HashSet<>(Arrays.asList(
+        "com.ubercab", "com.ubercab.eats", "com.dd.doordash", "com.grubhub.android", "com.lyft.android",
+        "com.instacart.client", "com.postmates.android", "com.gopuff.app", "com.starbucks.mobilecard",
+        "com.dutchbros.loyalty", "com.mcdonalds.app", "com.dominos", "com.chipotle.ordering", "com.tacobell.ordering"));
     /** Screens that want to hear when notifications change (the home screen and the lock screen). */
     static final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
@@ -53,11 +64,15 @@ public class NotifCounter extends NotificationListenerService {
     private void recount() {
         Map<String, Integer> m = new HashMap<>();
         Map<String, List<StatusBarNotification>> lists = new HashMap<>();
+        List<StatusBarNotification> lv = new ArrayList<>();
         try {
             StatusBarNotification[] all = getActiveNotifications();
             if (all != null) {
                 for (StatusBarNotification s : all) {
-                    if (s.isOngoing()) continue;                      // music players, downloads, etc.
+                    if (s.isOngoing()) {                              // music players, downloads, etc.
+                        if (isLive(s)) lv.add(s);
+                        continue;
+                    }
                     Notification n = s.getNotification();
                     if (n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
                     m.merge(s.getPackageName(), 1, Integer::sum);
@@ -70,9 +85,27 @@ public class NotifCounter extends NotificationListenerService {
         for (List<StatusBarNotification> l : lists.values()) {
             l.sort((a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
         }
+        lv.sort((a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
         counts = m;
         byPkg = lists;
+        live = lv;
         changed();
+    }
+
+    private boolean isLive(StatusBarNotification s) {
+        Notification n = s.getNotification();
+        if (n == null || s.getPackageName().equals(getPackageName())) return false;
+        if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
+        if (Notification.CATEGORY_TRANSPORT.equals(n.category) || Notification.CATEGORY_CALL.equals(n.category)) return false;
+        Bundle x = n.extras;
+        if (x == null || x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false;   // music has its own card
+        if (LIVE_APPS.contains(s.getPackageName())) return true;
+        boolean progress = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+        boolean clock = x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false);
+        boolean kind = Notification.CATEGORY_NAVIGATION.equals(n.category) || Notification.CATEGORY_PROGRESS.equals(n.category)
+            || Notification.CATEGORY_ALARM.equals(n.category) || "stopwatch".equals(n.category);
+        boolean promoted = Build.VERSION.SDK_INT >= 36 && (n.flags & 0x00040000) != 0;   // Android 16 live updates
+        return progress || clock || kind || promoted;
     }
 
     private static void changed() {
@@ -89,6 +122,9 @@ public class NotifCounter extends NotificationListenerService {
             for (StatusBarNotification s : l) {
                 if (s.getKey().equals(key)) return s;
             }
+        }
+        for (StatusBarNotification s : live) {
+            if (s.getKey().equals(key)) return s;
         }
         return null;
     }

@@ -274,6 +274,10 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .srow.danger { color: var(--red); }
 .srow.static { cursor: default; }
 .srow.static.col { flex-direction: column; align-items: stretch; gap: 10px; }
+.pvrow { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pvrow .bub { width: 36px; height: 36px; font-size: 15px; flex-shrink: 0; }
+.pvrow > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.snote { margin: -4px 2px 12px; font-size: 13px; line-height: 1.45; color: var(--muted); }
 .srow.static.col .seg { align-self: flex-start; }
 .srow .bub { width: 36px; height: 36px; font-size: 15px; }
 .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

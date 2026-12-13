@@ -112,9 +112,10 @@ public class MainActivity extends Activity {
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private volatile MediaController controller;
-    private volatile String weatherJson = "";
-    private volatile long weatherAt = 0;
-    private volatile boolean weatherBusy = false;
+    // Shared by the home screen and the lock screen.
+    private static volatile String weatherJson = "";
+    private static volatile long weatherAt = 0;
+    private static volatile boolean weatherBusy = false;
     private volatile int stepsToday = -1;
     private long stepsSent = 0;
     private volatile String dataJson = "";
@@ -1518,6 +1519,55 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String notifList(String pkg) {
             return noteList(pkg, 20).toString();
+        }
+
+        /** Up to three ongoing deliveries, rides, timers or downloads, newest first, for the lock screen's live cards. */
+        @JavascriptInterface
+        public String live() {
+            JSONArray out = new JSONArray();
+            for (StatusBarNotification s : NotifCounter.live) {
+                if (out.length() >= 3) break;
+                try {
+                    Notification n = s.getNotification();
+                    Bundle x = n.extras;
+                    CharSequence title = x == null ? null : x.getCharSequence(Notification.EXTRA_TITLE);
+                    CharSequence text = x == null ? null : x.getCharSequence(Notification.EXTRA_TEXT);
+                    CharSequence sub = x == null ? null : x.getCharSequence(Notification.EXTRA_SUB_TEXT);
+                    JSONObject o = new JSONObject();
+                    o.put("k", s.getKey());
+                    o.put("p", s.getPackageName());
+                    o.put("l", appLabel(s.getPackageName()));
+                    o.put("title", clip(title, 80));
+                    o.put("text", clip(text, 160));
+                    o.put("sub", clip(sub, 60));
+                    o.put("t", s.getPostTime());
+                    if (x != null) {
+                        int max = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0);
+                        if (max > 0) o.put("prog", Math.max(0, Math.min(1, x.getInt(Notification.EXTRA_PROGRESS, 0) / (double) max)));
+                        if (x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) o.put("busy", true);
+                        if (x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false) && n.when > 0) {
+                            o.put("when", n.when);
+                            o.put("down", x.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN, false));
+                        }
+                    }
+                    out.put(o);
+                } catch (Exception e) {
+                    // skip this one
+                }
+            }
+            return out.toString();
+        }
+
+        /** When the next alarm goes off (ms), or 0. */
+        @JavascriptInterface
+        public double nextAlarm() {
+            try {
+                AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+                AlarmManager.AlarmClockInfo a = am == null ? null : am.getNextAlarmClock();
+                return a == null ? 0 : a.getTriggerTime();
+            } catch (Exception e) {
+                return 0;
+            }
         }
 
         /** Every waiting notification, grouped by app, the app with the newest one first. */

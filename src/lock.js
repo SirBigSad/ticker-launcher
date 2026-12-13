@@ -40,6 +40,9 @@
   let inbox = [];
   let media = {};
   let mediaAt = 0;
+  let live = [];
+  let weather = {};
+  let alarm = 0;
   let geo = C.wheel(390, 844);
   let monoColor = 'FFFFFF';
   const ui = { open: '', writing: '', torch: false, gone: false };
@@ -51,12 +54,16 @@
     byPkg = {};
     apps.forEach((a) => { if (a && a.p && !byPkg[a.p]) byPkg[a.p] = a; });
     status = ask('status', {}) || {};
+    weather = ask('weather', {}) || {};
+    alarm = Number(call('nextAlarm')) || 0;
     loadNotes();
     ui.torch = !!call('torchOn');
   }
   function loadNotes() {
     const d = status.notif ? ask('inbox', []) : [];
     inbox = Array.isArray(d) ? d.filter((g) => g && g.p && Array.isArray(g.items) && g.items.length) : [];
+    const lv = status.notif ? ask('live', []) : [];
+    live = Array.isArray(lv) ? lv.filter((x) => x && x.k && x.p) : [];
     media = status.notif && state.lock.music ? ask('media', {}) || {} : {};
     mediaAt = Date.now();
   }
@@ -119,17 +126,27 @@
     const parts = c.time.split(':');
     const big = state.lock.clock !== 'stacked';
     const b = Number(status.battery);
-    const stat = b >= 0 ? (status.charging ? 'Charging · ' : '') + b + '%' : '';
+    const bits = [];
+    if (alarm > now.getTime()) bits.push('<span>' + svg(GL.G.alarm[0], 14, 2) + esc(alarmText(alarm, now)) + '</span>');
+    if (weather && weather.temp != null) bits.push('<span>' + svg(GL.G.weather[0], 14, 2) + esc(weather.temp + '° ' + C.weatherText(weather.code)) + '</span>');
+    if (b >= 0) bits.push('<span>' + (status.charging ? svg(I.bolt, 14, 2) : '') + esc(b + '%') + '</span>');
     $('lclock').innerHTML = (big
       ? '<div class="time"><b>' + esc(c.time) + '</b><span>' + c.ampm + '</span></div>'
       : '<div class="stack"><span>' + esc(parts[0].padStart(2, '0')) + '</span><i>' + esc(parts[1]) + '</i></div>') +
-      (big
-        ? '<div class="date">' + esc(c.date) + '</div>' + (stat ? '<div class="stat">' + (status.charging ? svg(I.bolt, 14, 2) : '') + esc(stat) + '</div>' : '')
-        : '<div class="date">' + esc(c.date) + (stat ? ' · ' + esc(stat) : '') + '</div>');
+      '<div class="date">' + esc(c.date) + '</div>' +
+      (bits.length ? '<div class="stat">' + bits.join('<i class="sep">·</i>') + '</div>' : '');
     $('lmid').style.top = midTop() + 'px';
   }
 
-  const midTop = () => (state.lock.clock !== 'stacked' ? 252 : 336);
+  // "6:30 AM" when it's within a day, "Mon 6:30 AM" when it's further off.
+  function alarmText(t, now) {
+    const d = new Date(t);
+    const c = C.clock(d);
+    const soon = t - now.getTime() < 20 * 3600000;
+    return (soon ? '' : d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ') + c.time + ' ' + c.ampm;
+  }
+  const isPriv = (p) => (state.lock.priv || []).indexOf(p) >= 0;
+  const midTop = () => (state.lock.clock !== 'stacked' ? 252 : 362);
   // The notifications and music stop above the shortcuts in the thumb corner.
   function roomBelow() {
     const p = C.polar(geo, geo.r1, 269);
@@ -139,7 +156,7 @@
     const name = (byPkg[g.p] || {}).l || g.l || g.p;
     const n = g.items.length;
     const top = g.items[0];
-    const mode = state.lock.notif;
+    const mode = state.lock.notif === 'all' && isPriv(g.p) ? 'names' : state.lock.notif;
     const open = mode === 'all' && ui.open === g.p;
     const y = midTop() + 38 + i * 72;
     let line;
@@ -170,6 +187,35 @@
     return h + '</div>';
   }
 
+  // ---- live cards: deliveries, rides, timers, downloads that are still going --------------
+  function chrono(x, now) {
+    let ms = x.down ? x.when - now : now - x.when;
+    if (!(ms > 0)) ms = 0;
+    const sec = Math.floor(ms / 1000);
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor(sec / 60) % 60;
+    const ss = String(sec % 60).padStart(2, '0');
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss;
+  }
+  function liveHtml(x, i) {
+    const name = (byPkg[x.p] || {}).l || x.l || x.p;
+    const priv = isPriv(x.p);
+    const title = priv ? 'In progress' : (x.title || name);
+    const text = priv ? '' : (x.text || x.sub || '');
+    const bar = typeof x.prog === 'number' ? '<span class="lvbar"><i style="width:' + Math.round(x.prog * 100) + '%"></i></span>'
+      : (x.busy ? '<span class="lvbar busy"><i></i></span>' : '');
+    return '<div class="lcard live"><button type="button" class="lgrp" data-act="nopen" data-k="' + esc(x.k) + '">' +
+      appIcon(x.p, name, 44, midTop() + 34 + i * 78) +
+      '<span class="lx"><span class="la"><i class="ldot"></i>' + esc(name) + '</span><span class="lm"><b>' + esc(title) + '</b>' + (text ? ' ' + esc(text) : '') + '</span>' + bar + '</span>' +
+      (x.when ? '<b class="lvt" data-when="' + Number(x.when) + '" data-down="' + (x.down ? 1 : 0) + '">' + chrono(x, Date.now()) + '</b>' : '') + '</button></div>';
+  }
+  function tickLive() {
+    const now = Date.now();
+    document.querySelectorAll('.lvt').forEach((el) => {
+      el.textContent = chrono({ when: Number(el.dataset.when), down: el.dataset.down === '1' }, now);
+    });
+  }
+
   function mediaHtml() {
     const m = media;
     if (!m || !m.title) return '';
@@ -194,6 +240,8 @@
     const mode = state.lock.notif;
     const total = inbox.reduce((n, g) => n + g.items.length, 0);
     let h = '';
+    const lives = ui.open ? [] : live.slice(0, 2);
+    h += lives.map(liveHtml).join('');
     if (!status.notif || mode === 'off' || !total) {
       h += '<div class="lnone">' + svg(I.check, 16, 2.4) + (total && mode === 'off' ? total + ' new · unlock to see' : 'All caught up') + '</div>';
     } else {
@@ -202,7 +250,7 @@
       if (open.length) h += groupHtml(open[0], 0);
       else {
         const hasMusic = !!(media && media.title);
-        const room = Math.max(1, Math.floor((roomBelow() - 28 - (hasMusic ? 74 : 0) - 24) / 78));
+        const room = Math.max(1, Math.floor((roomBelow() - 28 - (hasMusic ? 74 : 0) - lives.length * 78 - 24) / 78));
         h += inbox.slice(0, room).map(groupHtml).join('');
         if (inbox.length > room) h += '<div class="lhead"><span></span><span>+' + (inbox.length - room) + ' MORE ' + (inbox.length - room === 1 ? 'APP' : 'APPS') + '</span></div>';
       }
@@ -210,6 +258,7 @@
     if (!ui.open) h += mediaHtml();
     $('lmid').innerHTML = h;
     tickMedia();
+    tickLive();
     const input = $('lwin');
     if (input) input.focus();
   }
@@ -277,7 +326,7 @@
       const p = el.dataset.p;
       const g = inbox.find((x) => x.p === p);
       if (!g) return;
-      if (state.lock.notif !== 'all') { unlock('notif:' + g.items[0].k); return; }
+      if (state.lock.notif !== 'all' || isPriv(p)) { unlock('notif:' + g.items[0].k); return; }
       ui.open = ui.open === p ? '' : p;
       ui.writing = '';
       buzz('tick');
@@ -383,7 +432,7 @@
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
-    if (!d.axis) return;
+    if (!d.axis) { doubleTap(e); return; }
     swallow = true;
     setTimeout(() => { swallow = false; }, 50);
     if (d.axis === 'x') {
@@ -399,6 +448,19 @@
     if (d.dy < -110) unlock('');
     else slideTo(0, true);
   }
+  let tapAt = 0;
+  let tapX = 0;
+  let tapY = 0;
+  let sleepHinted = false;
+  function doubleTap(e) {
+    if (e.type !== 'pointerup' || e.target.closest('button, input, form, a, .lcard, .mcard')) { tapAt = 0; return; }
+    const now = Date.now();
+    if (now - tapAt < 330 && Math.hypot(e.clientX - tapX, e.clientY - tapY) < 40) {
+      tapAt = 0;
+      if (status.lock) { buzz('click'); call('lockScreen'); }
+      else if (!sleepHinted) { sleepHinted = true; toast('Turn on Double-tap to lock in Ticker’s settings'); }
+    } else { tapAt = now; tapX = e.clientX; tapY = e.clientY; }
+  }
   document.addEventListener('pointerup', endDrag);
   document.addEventListener('pointercancel', endDrag);
 
@@ -413,6 +475,7 @@
   window.T = {
     event: function (name) {
       if (name === 'notifs' || name === 'media') { loadNotes(); renderMid(); }
+      else if (name === 'weather') { weather = ask('weather', {}) || {}; renderClock(); }
       else if (name === 'show' || name === 'resume') reset();
       else if (name === 'lockstay') slideTo(0, true);
       else if (name === 'back') { if (ui.open) { ui.open = ''; ui.writing = ''; renderMid(); } }
@@ -424,7 +487,7 @@
     renderClock();
     tickMedia();
   }, 15000);
-  setInterval(tickMedia, 1000);
+  setInterval(() => { tickMedia(); tickLive(); }, 1000);
 
   reset();
 })();

@@ -82,7 +82,9 @@ To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
 Gear › **Lock screen**. Ticker's lock screen shows over Samsung's lock: the clock in the month's colors, your
 notifications grouped by app (tap one to read it and quick-reply without unlocking; swipe a card sideways to
 clear that app's notifications, or one message inside an open card), the music card, and Camera,
-Flashlight and Timer around a big unlock button in the thumb corner. Swipe up anywhere or tap the button to unlock:
+Flashlight and Timer around a big unlock button in the thumb corner. Under the date: your next alarm, the weather and the
+battery. Deliveries, rides, timers and downloads that are still going get a **live card** at the top with a progress
+bar or a running clock. Double-tap an empty spot to turn the screen off (uses Double-tap to lock). Swipe up anywhere or tap the button to unlock:
 that hands off to Android's own fingerprint, face or PIN, so the phone is exactly as secure as before.
 
 Turn it on, then do the one-time setup on the same page:
@@ -92,8 +94,9 @@ Turn it on, then do the one-time setup on the same page:
 | **Show over the lock screen** (Display over other apps) | lets Ticker put its lock screen up when the screen turns off |
 | **Keep Ticker awake** (battery) | stops Samsung's battery saver from closing it |
 
-Options: Big or Stacked clock; notifications show everything, app names only, or nothing; quick replies and the
-music card on or off. **Try it now** shows it right away. It never covers a phone call. Android doesn't let apps
+Options: Big or Stacked clock; notifications show everything, app names only, or nothing; **Private apps** (their
+notifications only show the app name and count until you unlock, with a one-tap "add your money apps"); quick replies
+and the music card on or off. **Try it now** shows it right away. It never covers a phone call. Android doesn't let apps
 replace the PIN pad or the Always On Display, so those stay Samsung's.
 
 ## Backups
