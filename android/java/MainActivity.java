@@ -39,6 +39,7 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.Rect;
+import android.util.Size;
 import android.hardware.Sensor;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
@@ -51,6 +52,7 @@ import android.net.ConnectivityManager;
 import android.provider.CalendarContract;
 import android.graphics.drawable.Drawable;
 import android.media.MediaMetadata;
+import android.media.audiofx.Visualizer;
 import android.media.session.MediaController;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
@@ -123,6 +125,11 @@ public class MainActivity extends Activity {
     private static volatile boolean hourlyBusy = false;
     private static String idleJson = "{}";
     private static long idleAt = 0;
+    private Visualizer viz;
+    private float beatAvg = 0f;
+    private float beatOut = 0f;
+    private static long memoryDay = -1;
+    private static String memoryJson = "{}";
     private CancellationSignal authCancel;
     private static final int KEEP_BACKUPS = 7;
     private WebView web;
@@ -245,6 +252,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         stopSteps();
+        stopPulse();
         super.onPause();
     }
 
@@ -488,6 +496,13 @@ public class MainActivity extends Activity {
                 if (png == null) return notFound();
                 return new WebResourceResponse("image/png", null, new ByteArrayInputStream(png));
             }
+            if (seg.size() == 2 && "memory".equals(seg.get(0))) {
+                String id = seg.get(1).replace(".jpg", "");
+                if (!id.matches("[0-9]{1,19}")) return notFound();
+                byte[] jpg = memoryJpg(Long.parseLong(id));
+                if (jpg == null) return notFound();
+                return new WebResourceResponse("image/jpeg", null, new ByteArrayInputStream(jpg));
+            }
             if (seg.size() == 1 && "art.png".equals(seg.get(0))) {
                 byte[] png = artPng;
                 if (png == null) return notFound();
@@ -728,6 +743,8 @@ public class MainActivity extends Activity {
         if ("calendar".equals(kind)) return Manifest.permission.READ_CALENDAR;
         if ("location".equals(kind)) return Manifest.permission.ACCESS_COARSE_LOCATION;
         if ("activity".equals(kind)) return Build.VERSION.SDK_INT >= 29 ? Manifest.permission.ACTIVITY_RECOGNITION : null;
+        if ("mic".equals(kind)) return Manifest.permission.RECORD_AUDIO;
+        if ("photos".equals(kind)) return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
         return null;
     }
 
@@ -888,6 +905,129 @@ public class MainActivity extends Activity {
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm", Locale.US);
         f.setTimeZone(TimeZone.getTimeZone("UTC"));
         return f.parse(s).getTime() - offsetSeconds * 1000L;
+    }
+
+    // ---- the wheel pulses to music: the beat of what the phone is playing ------------------------
+    // Android's Visualizer reads the phone's own sound output (it needs the microphone permission,
+    // but it never listens to the microphone). Only the low notes are used, as one number from 0 to 1.
+
+    private void startPulse() {
+        if (viz != null || isLock() || !granted(Manifest.permission.RECORD_AUDIO)) return;
+        try {
+            Visualizer v = new Visualizer(0);
+            v.setEnabled(false);
+            int[] range = Visualizer.getCaptureSizeRange();
+            v.setCaptureSize(Math.max(range[0], Math.min(1024, range[1])));
+            v.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                @Override
+                public void onWaveFormDataCapture(Visualizer vz, byte[] wave, int rate) {
+                }
+
+                @Override
+                public void onFftDataCapture(Visualizer vz, byte[] fft, int rate) {
+                    onBeat(fft);
+                }
+            }, Math.min(Visualizer.getMaxCaptureRate(), 20000), false, true);
+            v.setEnabled(true);
+            viz = v;
+            beatAvg = 0f;
+        } catch (Throwable e) {
+            viz = null;
+            send("pulsefail");
+        }
+    }
+
+    private void stopPulse() {
+        if (viz == null) return;
+        try {
+            viz.setEnabled(false);
+            viz.release();
+        } catch (Throwable e) {
+            // already gone
+        }
+        viz = null;
+        beatOut = 0f;
+        if (web != null) web.evaluateJavascript("window.T&&T.beat&&T.beat(0)", null);
+    }
+
+    private void onBeat(byte[] fft) {
+        if (fft == null || fft.length < 12) return;
+        double e = 0;
+        for (int k = 1; k <= 4; k++) e += Math.hypot(fft[2 * k], fft[2 * k + 1]);
+        beatAvg = beatAvg <= 0f ? (float) e : beatAvg * 0.92f + (float) e * 0.08f;
+        float lv = beatAvg > 1f ? (float) Math.max(0, Math.min(1, (e / beatAvg - 0.85) / 0.9)) : 0f;
+        beatOut = Math.max(lv, beatOut * 0.8f);
+        final String v = String.format(Locale.US, "%.2f", beatOut);
+        runOnUiThread(() -> { if (web != null && viz != null) web.evaluateJavascript("window.T&&T.beat&&T.beat(" + v + ")", null); });
+    }
+
+    // ---- on this day: a photo taken on this date in an earlier year -------------------------------
+
+    private boolean photosAllowed() {
+        if (Build.VERSION.SDK_INT >= 34 && granted("android.permission.READ_MEDIA_VISUAL_USER_SELECTED")) return true;
+        return granted(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE);
+    }
+
+    private String findMemory() {
+        Calendar today = Calendar.getInstance();
+        long dayKey = today.get(Calendar.YEAR) * 1000L + today.get(Calendar.DAY_OF_YEAR);
+        if (dayKey == memoryDay) return memoryJson;
+        String out = "{}";
+        try {
+            List<long[]> found = new ArrayList<>();
+            String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.BUCKET_DISPLAY_NAME };
+            for (int k = 1; k <= 15; k++) {
+                Calendar c = Calendar.getInstance();
+                c.set(Calendar.HOUR_OF_DAY, 0);
+                c.set(Calendar.MINUTE, 0);
+                c.set(Calendar.SECOND, 0);
+                c.set(Calendar.MILLISECOND, 0);
+                c.add(Calendar.YEAR, -k);
+                long from = c.getTimeInMillis();
+                c.add(Calendar.DAY_OF_MONTH, 1);
+                long to = c.getTimeInMillis();
+                String where = MediaStore.Images.Media.DATE_TAKEN + ">=? AND " + MediaStore.Images.Media.DATE_TAKEN + "<?";
+                try (Cursor cur = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols, where,
+                        new String[] { String.valueOf(from), String.valueOf(to) }, MediaStore.Images.Media.DATE_TAKEN)) {
+                    while (cur != null && cur.moveToNext()) {
+                        String bucket = cur.getString(2) == null ? "" : cur.getString(2).toLowerCase(Locale.US);
+                        if (bucket.contains("screen") || bucket.contains("download") || bucket.contains("whatsapp") || bucket.contains("sticker")) continue;
+                        found.add(new long[] { cur.getLong(0), cur.getLong(1), k });
+                    }
+                }
+            }
+            if (!found.isEmpty()) {
+                long[] pick = found.get((int) (Math.abs(dayKey * 31L) % found.size()));
+                JSONObject o = new JSONObject();
+                o.put("id", pick[0]);
+                o.put("t", pick[1]);
+                o.put("years", pick[2]);
+                o.put("count", found.size());
+                out = o.toString();
+            }
+        } catch (Exception e) {
+            out = "{}";
+        }
+        memoryJson = out;
+        memoryDay = dayKey;
+        return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private byte[] memoryJpg(long id) {
+        if (!photosAllowed()) return null;
+        try {
+            Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+            Bitmap b;
+            if (Build.VERSION.SDK_INT >= 29) b = getContentResolver().loadThumbnail(uri, new Size(900, 900), null);
+            else b = MediaStore.Images.Thumbnails.getThumbnail(getContentResolver(), id, MediaStore.Images.Thumbnails.MINI_KIND, null);
+            if (b == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.JPEG, 84, out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ---- For now: which apps you open at each hour, from the last two weeks ----------------------
@@ -1606,6 +1746,8 @@ public class MainActivity extends Activity {
                 o.put("location", granted(Manifest.permission.ACCESS_COARSE_LOCATION));
                 o.put("activity", stepsAllowed());
                 o.put("lock", lockOn());
+                o.put("mic", granted(Manifest.permission.RECORD_AUDIO));
+                o.put("photos", photosAllowed());
             } catch (Exception e) {
                 // leave the rest out
             }
@@ -2243,6 +2385,27 @@ public class MainActivity extends Activity {
                 // no usage records
             }
             return idleJson;
+        }
+
+        /** Turns the music beat on while the home screen shows and music plays, off otherwise. */
+        @JavascriptInterface
+        public void pulse(boolean on) {
+            runOnUiThread(() -> { if (on) startPulse(); else stopPulse(); });
+        }
+
+        /** A photo from this date in an earlier year: {id, t, years}, or {}. */
+        @JavascriptInterface
+        public String memory() {
+            return photosAllowed() ? findMemory() : "{}";
+        }
+
+        @JavascriptInterface
+        public void openMemory(String id) {
+            if (id == null || !id.matches("[0-9]{1,19}")) return;
+            runOnUiThread(() -> {
+                Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id));
+                start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            });
         }
 
         @JavascriptInterface

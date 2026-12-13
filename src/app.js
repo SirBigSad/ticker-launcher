@@ -188,6 +188,7 @@
     idle = status.usage && state.dust ? ask('idle', {}) || {} : {};
     opensCache = readOpens();
     loadAges();
+    memo = state.memory && status.photos ? ask('memory', {}) || {} : {};
     weatherNow = status.location ? ask('weather', {}) || {} : {};
     notifs = status.notif ? ask('notifs', {}) || {} : {};
     loadMedia();
@@ -291,6 +292,168 @@
     themeShown = key;
     $('pattern').innerHTML = state.theme.pattern ? C.pattern(t, window.innerWidth).map((p) =>
       '<svg width="' + p.size + '" height="' + p.size + '" viewBox="0 0 24 24" style="left:' + p.x + 'px;top:' + p.y + 'px;opacity:' + p.op + ';transform:rotate(' + p.rot + 'deg)">' + p.inner + '</svg>').join('') : '';
+  }
+
+  // ---- the pocket pet ---------------------------------------------------------------------
+  // An original little glowing creature that sits on top of the wheel. Its face shows how your day is going.
+  const KEPT = 'ticker.kept';
+  const PETDAY = 'ticker.petday';
+  function keptToday() {
+    let o = null;
+    try { o = JSON.parse(localStorage.getItem(KEPT) || 'null'); } catch (e) { o = null; }
+    return o && o.day === new Date().toDateString() ? Number(o.n) | 0 : 0;
+  }
+  function addKept() {
+    try { localStorage.setItem(KEPT, JSON.stringify({ day: new Date().toDateString(), n: keptToday() + 1 })); } catch (e) { /* fine */ }
+  }
+  function screenToday() {
+    if (!status.usage) return { mins: -1, scroll: 0 };
+    let mins = 0;
+    let scroll = 0;
+    Object.keys(usage || {}).forEach((p) => {
+      const m = Number(usage[p]) || 0;
+      if (p === C.SELF || m <= 0) return;
+      mins += m;
+      const a = byPkg[p];
+      // Social, games and video count as scrolling; music doesn't.
+      const k = a ? catFor(a) : '';
+      if (k === 'social' || k === 'games' || (k === 'media' && a.cat !== 1)) scroll += m;
+    });
+    return { mins: Math.round(mins), scroll: Math.round(scroll) };
+  }
+  function petInfo() {
+    const st = screenToday();
+    const o = { hour: new Date().getHours(), mins: st.mins, scroll: st.scroll, goal: state.pet.goal, kept: keptToday() };
+    o.mood = C.petMood(o);
+    o.stage = C.petStage(state.pet.xp);
+    return o;
+  }
+  // Once a day: was yesterday under the goal? Good days help it grow.
+  function petTick() {
+    if (!state.pet.on || !status.usage) return;
+    const today = new Date().toDateString();
+    let rec = null;
+    try { rec = JSON.parse(localStorage.getItem(PETDAY) || 'null'); } catch (e) { rec = null; }
+    const good = C.petJudge(rec, today, state.pet.goal);
+    if (good !== null) {
+      const before = C.petStage(state.pet.xp);
+      if (good) { state.pet.xp += 1; state.pet.streak += 1; } else state.pet.streak = 0;
+      save();
+      const after = C.petStage(state.pet.xp);
+      if (after > before) setTimeout(() => petSay(state.pet.name + ' grew into a ' + C.PET_STAGES[after] + '!', true), 900);
+      else if (good) setTimeout(() => petSay('Yesterday was a good day. ' + state.pet.streak + ' in a row!', true), 900);
+    }
+    try { localStorage.setItem(PETDAY, JSON.stringify({ day: today, mins: screenToday().mins })); } catch (e) { /* fine */ }
+  }
+  function petHat() {
+    const now = new Date();
+    if (state.living.holidays && C.holiday(now, state.living.bday) && C.holiday(now, state.living.bday).key === 'bday') return 'party';
+    if (now.getMonth() === 11) return 'santa';
+    return '';
+  }
+  // The drawing: body, eyes and mouth by mood, extras by stage, a hat for the season.
+  function petSvg(mood, stage, size, hat) {
+    const dark = '#141019';
+    const body = '<path class="pbody" d="M40 19C56 19 66 31 66 47C66 61 55 69 40 69C25 69 14 61 14 47C14 31 24 19 40 19Z"/>' +
+      '<ellipse cx="40" cy="55" rx="15" ry="10" fill="#FFFFFF" opacity=".13"/>' +
+      '<ellipse cx="31" cy="70" rx="7" ry="3.4" class="pfoot"/><ellipse cx="49" cy="70" rx="7" ry="3.4" class="pfoot"/>';
+    let eyes;
+    if (mood === 'happy' || mood === 'proud') eyes = '<path d="M25 44Q30.5 37 36 44 M44 44Q49.5 37 55 44" stroke="' + dark + '" stroke-width="2.8" fill="none" stroke-linecap="round"/>';
+    else if (mood === 'sleepy') eyes = '<path d="M25 43Q30.5 47.5 36 43 M44 43Q49.5 47.5 55 43" stroke="' + dark + '" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+    else {
+      const ry = mood === 'tired' ? 3.6 : 6.4;
+      eyes = '<g class="peyes"><ellipse cx="30.5" cy="43" rx="5.4" ry="' + ry + '" fill="#FFFFFF"/><ellipse cx="49.5" cy="43" rx="5.4" ry="' + ry + '" fill="#FFFFFF"/>' +
+        '<circle cx="31.5" cy="44" r="' + (mood === 'tired' ? 2.4 : 3.1) + '" fill="' + dark + '"/><circle cx="50.5" cy="44" r="' + (mood === 'tired' ? 2.4 : 3.1) + '" fill="' + dark + '"/>' +
+        '<circle cx="33" cy="42" r="1.1" fill="#FFFFFF"/><circle cx="52" cy="42" r="1.1" fill="#FFFFFF"/></g>' +
+        (mood === 'tired' ? '<path d="M24.5 39.5H36.5 M43.5 39.5H55.5" stroke="' + dark + '" stroke-width="2.2" stroke-linecap="round"/>' : '') +
+        (mood === 'grumpy' ? '<path d="M24 34.5L36 38.5 M56 34.5L44 38.5" stroke="' + dark + '" stroke-width="2.6" stroke-linecap="round"/>' : '');
+    }
+    const mouth = {
+      happy: '<path d="M34 52Q40 61 46 52Z" fill="' + dark + '"/><path d="M37 55.6Q40 58.4 43 55.6" fill="#FF7A9A"/>',
+      proud: '<path d="M34.5 53Q40 59 45.5 53" stroke="' + dark + '" stroke-width="2.6" fill="none" stroke-linecap="round"/>',
+      ok: '<path d="M35.5 54Q40 58 44.5 54" stroke="' + dark + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      tired: '<path d="M36 56H44" stroke="' + dark + '" stroke-width="2.4" stroke-linecap="round"/>',
+      grumpy: '<path d="M35 58Q40 52.5 45 58" stroke="' + dark + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>',
+      sleepy: '<ellipse cx="40" cy="56" rx="3" ry="3.8" fill="' + dark + '"/>'
+    }[mood] || '';
+    const cheeks = mood === 'happy' || mood === 'proud' || mood === 'ok' ? '<ellipse cx="23.5" cy="52" rx="4.2" ry="2.6" fill="#FF7A9A" opacity=".55"/><ellipse cx="56.5" cy="52" rx="4.2" ry="2.6" fill="#FF7A9A" opacity=".55"/>' : '';
+    let extra = '';
+    if (!hat) {
+      if (stage === 0) extra += '<path d="M40 20Q40 12 43.5 8" class="pline"/><path d="M43.5 8Q53 4.5 51 13Q45.5 14 43.5 8Z" class="pleaf"/>';
+      else extra += '<path d="M33 22Q30 12 25 9 M47 22Q50 12 55 9" class="pline"/><circle cx="25" cy="9" r="3.4" class="ptip"/><circle cx="55" cy="9" r="3.4" class="ptip"/>';
+    }
+    if (stage >= 2) extra += '<path d="M15.5 41Q5 35 7 49Q11 47.5 15 47Z M64.5 41Q75 35 73 49Q69 47.5 65 47Z" class="pfin"/>';
+    if (stage >= 3) extra += '<path d="M40 2l1.6 3.4 3.4 1.6-3.4 1.6L40 12l-1.6-3.4L35 7l3.4-1.6z M16 14l1 2 2 1-2 1-1 2-1-2-2-1 2-1z M64 14l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" class="ptip"/>';
+    let hatSvg = '';
+    if (hat === 'santa') hatSvg = '<path d="M22 27Q30 8 50 12Q60 14 63 26Z" fill="#E5384A"/><path d="M50 12Q62 9 66 17" stroke="#E5384A" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="67" cy="18" r="4.2" fill="#FFFFFF"/><path d="M19 28Q42 20 66 27" stroke="#FFFFFF" stroke-width="6" fill="none" stroke-linecap="round"/>';
+    if (hat === 'party') hatSvg = '<path d="M30 24L40 2L50 24Z" fill="#6E9BFF"/><path d="M33.5 17L46.5 17 M36.6 10L43.4 10" stroke="#FFD34D" stroke-width="2.4"/><circle cx="40" cy="2.5" r="3" fill="#FFD34D"/>';
+    return '<svg class="psvg" width="' + size + '" height="' + size + '" viewBox="0 0 80 80" aria-hidden="true">' + extra + body + cheeks + eyes + mouth + hatSvg + '</svg>';
+  }
+  let petTaps = 0;
+  let petSayTimer = 0;
+  function renderPet() {
+    const el = $('pet');
+    if (!state.pet.on || ui.editing) { el.hidden = true; return; }
+    const info = petInfo();
+    const w = window.innerWidth;
+    const top = Math.max(300, geo.cy - geo.r3 - 84);
+    el.style.left = Math.min(w - 84, geo.cx - 34) + 'px';
+    el.style.top = top + 'px';
+    el.hidden = false;
+    el.className = 'pet m-' + info.mood + (media.playing ? ' groove' : '');
+    el.setAttribute('aria-label', state.pet.name + ', your pet. Feeling ' + info.mood);
+    const key = info.mood + info.stage + petHat();
+    if (el.dataset.key !== key) {
+      el.dataset.key = key;
+      el.innerHTML = petSvg(info.mood, info.stage, 70, petHat()) + (info.mood === 'sleepy' ? '<span class="zz"><i>z</i><i>z</i><i>z</i></span>' : '');
+    }
+  }
+  function petSay(text, big) {
+    const b = $('petsay');
+    const el = $('pet');
+    if (el.hidden) return;
+    b.textContent = text;
+    b.classList.toggle('big', !!big);
+    const r = el.getBoundingClientRect();
+    b.style.right = Math.max(12, window.innerWidth - r.right + 6) + 'px';
+    b.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+    b.hidden = false;
+    b.classList.remove('in');
+    void b.offsetWidth;
+    b.classList.add('in');
+    clearTimeout(petSayTimer);
+    petSayTimer = setTimeout(() => { b.hidden = true; }, big ? 5200 : 3800);
+  }
+  function tapPet() {
+    const info = petInfo();
+    const lines = C.petLines(info.mood, info);
+    petSay(lines[petTaps % lines.length]);
+    petTaps++;
+    const el = $('pet');
+    el.classList.remove('boing');
+    void el.offsetWidth;
+    el.classList.add('boing');
+    buzz('tick');
+  }
+
+  // ---- the wheel pulses to music ------------------------------------------------------------
+  let pulseOn = false;
+  function syncPulse() {
+    const want = !!(N && state.pulse && status.mic && media.playing && !document.hidden && !ui.drawer && !ui.inbox && !ui.search);
+    if (want === pulseOn) return;
+    pulseOn = want;
+    call('pulse', want);
+    if (!want) document.documentElement.style.setProperty('--beat', '0');
+  }
+
+  // ---- on this day: a photo from this date in an earlier year ---------------------------------
+  let memo = {};
+  function renderMemory() {
+    const el = $('memory');
+    const id = state.memory && memo && memo.id ? String(memo.id) : '';
+    if (el.dataset.id === id) return;
+    el.dataset.id = id;
+    el.innerHTML = id ? '<img src="/memory/' + encodeURIComponent(id) + '.jpg" alt="" onload="this.classList.add(\'on\')" onerror="this.remove()">' : '';
   }
 
   // ---- draw to open ---------------------------------------------------------------------
@@ -486,8 +649,10 @@
     if (!status.notif) line = '<button type="button" class="newline" data-act="s-notif">' + svg(I.bell, 16, 2.2) + 'Turn on notifications</button>';
     else if (total) line = '<button type="button" class="newline" data-act="inbox">' + svg(I.down, 16, 2.4) + total + ' new, swipe down</button>';
     else line = '<button type="button" class="newline" data-act="inbox" style="color:var(--muted)">' + svg(I.check, 16, 2.4) + 'All caught up</button>';
+    const mt = state.memory && memo && memo.id ? '<button type="button" class="memtag" data-act="memopen">' + svg('M4 8h3l2-2.5h6L17 8h3v11H4z M12 10.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 1 0 0-7z', 14, 2) +
+      (memo.years === 1 ? 'A year ago today' : memo.years + ' years ago today') + '</button>' : '';
     $('clock').innerHTML = '<div class="time"><b>' + esc(c.time) + '</b><span>' + c.ampm + '</span></div>' +
-      '<div class="date">' + esc(now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div>' + line;
+      '<div class="date">' + esc(now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })) + '</div>' + (mt ? '<div class="nrow">' + line + mt + '</div>' : line);
   }
   function renderTips() {
     const show = state.tips && !ui.editing && window.innerHeight >= 700;
@@ -510,6 +675,7 @@
     bar.style.width = Math.min(100, (mediaPos() / media.dur) * 100) + '%';
   }
   function renderMedia() {
+    setTimeout(() => { syncPulse(); const pe = $('pet'); if (pe && !pe.hidden) pe.classList.toggle('groove', !!media.playing); }, 0);
     const m = media;
     const el = $('media');
     const key = mediaKeyOf(m);
@@ -766,9 +932,11 @@
     const d = $(id);
     d.classList.remove('leaving');
     d.hidden = false;
+    setTimeout(syncPulse, 0);
   }
   function hideOverlay(id) {
     const d = $(id);
+    setTimeout(syncPulse, 0);
     if (d.hidden) return;
     if (document.activeElement && d.contains(document.activeElement)) document.activeElement.blur();
     d.classList.add('leaving');
@@ -838,6 +1006,7 @@
     renderAll();
     if (ui.inbox) { loadInbox(); renderInbox(); }
     autoBackup();
+    petTick();
   }
   function renderAll() {
     applyTheme();
@@ -845,8 +1014,11 @@
     renderMedia();
     renderClip();
     renderTips();
+    renderMemory();
     renderEditbar();
     renderWheel(false);
+    renderPet();
+    syncPulse();
     if (ui.drawer) renderDrawer();
     if (ui.search) renderResults();
     renderSheet();
@@ -1194,7 +1366,7 @@
     clearInterval(pauseTimer);
     $('pause').hidden = true;
     $('pause').innerHTML = '';
-    if (chose) { buzz('click'); toast('Nice. Put the phone down for a bit'); }
+    if (chose) { buzz('click'); addKept(); toast('Nice. Put the phone down for a bit'); renderPet(); }
   }
   function openPaused() {
     const pz = ui.pause;
@@ -1618,6 +1790,23 @@
         sw('s-apause', 'Mindful pause', state.pause.apps.indexOf(a.p) >= 0, 'A few breaths before it opens') +
         srow('s-ahide', '<span class="stack"><span>' + (hid ? 'Unhide' : 'Hide app') + '</span><span class="ssub">' + (hid ? 'Back in All apps and search' : 'Moves it to Private, behind your fingerprint') + '</span></span>', '', '<span class="sub">' + svg(hid ? I.eye : I.eyeoff, 18) + '</span>') +
         srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'pet') {
+      const P = state.pet;
+      const info = petInfo();
+      const st = C.petStage(P.xp);
+      const next = C.PET_NEXT[st];
+      const prev = [0, 3, 10, 25][st];
+      const pct = next ? Math.round((P.xp - prev) / (next - prev) * 100) : 100;
+      h += '<div class="petcard">' + petSvg(info.mood, st, 116, petHat()) + '<span class="stack"><b>' + esc(P.name) + '</b>' +
+        '<span class="ssub">' + C.PET_STAGES[st] + ' · ' + P.xp + (P.xp === 1 ? ' good day' : ' good days') + (P.streak > 1 ? ' · ' + P.streak + ' in a row' : '') + '</span>' +
+        '<span class="pbar"><i style="width:' + pct + '%"></i></span><span class="ssub">' + (next ? (next - P.xp) + ' more to ' + C.PET_STAGES[st + 1] : 'Fully grown') + '</span></span></div>' +
+        sw('s-peton', 'Show ' + esc(P.name) + ' on the home screen', P.on) +
+        '<form class="rename petname"><input id="petname" type="text" maxlength="16" value="' + esc(P.name) + '" aria-label="Pet name" autocomplete="off"><button type="submit" class="bb solid">Rename</button></form>' +
+        '<div class="srow static"><span class="stack"><span>Daily goal</span><span class="ssub">Screen time to stay under</span></span><span class="seg" role="group" aria-label="Daily goal">' +
+          [120, 180, 240, 300].map((g) => '<button type="button" data-act="s-petgoal" data-v="' + g + '" aria-pressed="' + (P.goal === g) + '">' + (g / 60) + 'h</button>').join('') + '</span></div>' +
+        (!status.usage ? srow('s-usage', '<span class="stack"><span>Turn on App usage</span><span class="ssub">So ' + esc(P.name) + ' can see your screen time</span></span>', '', '<span class="sub go">Turn on</span>') : '') +
+        '<div class="snote" style="margin-top:12px">Happy on light days, tired past your goal, grumpy after an hour of social, video or games, proud when you tap <b>Not now</b> on a mindful pause, ' +
+        'and asleep after 11 PM. Every day under your goal is a good day: 3 make a Wisp, 10 a Glow, 25 a Star. It dances when music plays. Tap it to talk.</div>';
     } else if (s.type === 'ink') {
       const a = s.app;
       const have = shapeOf(a.p);
@@ -1762,6 +1951,10 @@
           const n = state.dust && status.usage ? allApps.filter((a, i, arr) => arr.findIndex((b) => b.p === a.p) === i && idleDays(a.p) >= 30).length : 0;
           return srow('s-dusty', '<span class="stack"><span>Dusty apps</span><span class="ssub">' + (!state.dust ? 'Off' : !status.usage ? 'Needs App usage' : n ? n + ' gathering dust' : 'No dust') + '</span></span>', '', '<span class="sub">' + svg(I.dust, 18) + '</span>');
         })() +
+        srow('s-pet', '<span class="stack"><span>Your pet</span><span class="ssub">' + (state.pet.on ? esc(state.pet.name) + ' · ' + C.PET_STAGES[C.petStage(state.pet.xp)] + ' · goal ' + C.fmtMins(state.pet.goal) : 'Hidden') + '</span></span>', '',
+          '<span class="sub">' + petSvg('happy', C.petStage(state.pet.xp), 30, '') + '</span>') +
+        sw('s-pulse', 'Music pulse', !!(state.pulse && status.mic), status.mic ? 'The wheel pulses to whatever is playing' : 'Android calls this microphone access. Ticker only reads what the phone plays, never the mic') +
+        sw('s-memory', 'On this day', !!(state.memory && status.photos), status.photos ? 'A photo from this date in an earlier year, behind the clock' : 'Needs access to your photos') +
         sw('s-moons', 'Notification moons', state.moons, 'New messages orbit their app, faster the longer they wait') +
         sw('s-clip', 'Clipboard magic', state.clip, 'Copy a tracking number, address, phone number or link and the home screen offers what’s next') +
         srow('s-hidden', '<span class="stack"><span>Hidden apps</span><span class="ssub">' + (state.hidden.length ? state.hidden.length + ' in Private · All apps › Private' : 'None. Hold an app › Edit › Hide app') + '</span></span>', '', '<span class="sub">' + svg(I.eyeoff, 18) + '</span>') +
@@ -1804,7 +1997,7 @@
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
         edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock,
         names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause, living: state.living, depth: state.depth, nowEdge: true,
-        draw: state.draw, dust: state.dust, moons: state.moons, clip: state.clip
+        draw: state.draw, dust: state.dust, moons: state.moons, clip: state.clip, pet: state.pet, pulse: state.pulse, memory: state.memory
       }
     });
   }
@@ -1932,6 +2125,21 @@
         if (key === 'ticker') openSheet({ type: 'settings' }); else { leftAt = Date.now(); call('openSetting', key); }
         break;
       }
+      case 'pet': tapPet(); break;
+      case 's-pet': openSheet({ type: 'pet' }); break;
+      case 's-peton': state.pet.on = !state.pet.on; save(); buzz('tick'); renderPet(); renderSheet(); break;
+      case 's-petgoal': state.pet.goal = Number(el.dataset.v) || 180; save(); buzz('click'); renderPet(); renderSheet(); break;
+      case 's-pulse':
+        if (!status.mic) { state.pulse = true; save(); call('askPerm', 'mic'); break; }
+        state.pulse = !state.pulse; save(); buzz('tick'); syncPulse(); renderSheet();
+        break;
+      case 's-memory':
+        if (!status.photos) { state.memory = true; save(); call('askPerm', 'photos'); break; }
+        state.memory = !state.memory; save(); buzz('tick');
+        memo = state.memory ? ask('memory', {}) || {} : {};
+        renderClock(); renderMemory(); renderSheet();
+        break;
+      case 'memopen': if (memo && memo.id) { leftAt = Date.now(); call('openMemory', String(memo.id)); } break;
       case 'clip-go': buzz('click'); runClip(el.dataset.w); break;
       case 'clip-x': clipCard = null; buzz('tick'); renderClip(); break;
       case 'res-cmd': runCommand(ui.cmds[Number(el.dataset.i) | 0]); break;
@@ -2350,6 +2558,14 @@
 
   // Replies and folder names.
   document.addEventListener('submit', (e) => {
+    if (e.target.closest('.petname')) {
+      e.preventDefault();
+      const n = $('petname').value.replace(/\s+/g, ' ').trim().slice(0, 16);
+      $('petname').blur();
+      if (n) { state.pet.name = n; save(); buzz('click'); renderPet(); toast('Say hi to ' + n); }
+      renderSheet();
+      return;
+    }
     const an = e.target.closest('.aname');
     if (an) {
       e.preventDefault();
@@ -2452,8 +2668,10 @@
       if (name === 'apps') { loadApps(); renderAll(); }
       else if (name === 'notifs') { loadMedia(); renderMedia(); loadAges(); afterNotifChange(); }
       else if (name === 'focus') setTimeout(checkClip, 120);
+      else if (name === 'pulsefail') { pulseOn = false; toast('This phone won’t share the music beat'); }
       else if (name === 'media') { loadMedia(); renderMedia(); }
       else if (name === 'resume') {
+        pulseOn = false;
         if (leftAt) {
           leftAt = 0;
           const h = $('home');
@@ -2473,6 +2691,10 @@
       else if (name === 'auth:none') privateResult('none');
       else if (name === 'auth:fail') privateResult('fail');
       else if (name === 'back') goBack();
+    },
+    beat: function (v) {
+      const b = Math.max(0, Math.min(1, Number(v) || 0));
+      document.documentElement.style.setProperty('--beat', b.toFixed(2));
     },
     restore: function (text) {
       let obj = null;
@@ -2500,6 +2722,7 @@
   loadLive();
   renderAll();
   autoBackup();
+  petTick();
   setInterval(() => {
     const c = C.clock(new Date());
     if (c.time + c.ampm !== lastMinute) { renderClock(); applyTheme(); }

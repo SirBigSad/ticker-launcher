@@ -45,6 +45,9 @@
       dust: true,
       moons: true,
       clip: true,
+      pet: { on: true, name: 'Pip', goal: 180, xp: 0, streak: 0 },
+      pulse: true,
+      memory: true,
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -163,7 +166,16 @@
       if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31) s.living.bday = b;
     }
     if (d.depth === false) s.depth = false;
-    ['dust', 'moons', 'clip'].forEach((k) => { if (d[k] === false) s[k] = false; });
+    ['dust', 'moons', 'clip', 'pulse', 'memory'].forEach((k) => { if (d[k] === false) s[k] = false; });
+    if (d.pet && typeof d.pet === 'object') {
+      const P = d.pet;
+      if (P.on === false) s.pet.on = false;
+      const nm = typeof P.name === 'string' ? P.name.replace(/\s+/g, ' ').trim().slice(0, 16) : '';
+      if (nm) s.pet.name = nm;
+      if (PET_GOALS.indexOf(P.goal) >= 0) s.pet.goal = P.goal;
+      s.pet.xp = Math.max(0, Math.min(9999, Number(P.xp) | 0));
+      s.pet.streak = Math.max(0, Math.min(9999, Number(P.streak) | 0));
+    }
     if (Array.isArray(d.draw)) {
       const seen = {};
       d.draw.forEach((x) => {
@@ -1102,6 +1114,46 @@
     return a > 4 * 3600000 ? 2.6 : a > 3600000 ? 4.5 : a > 600000 ? 8 : 13;
   }
 
+  // ---- the pocket pet -------------------------------------------------------------------------
+  const PET_GOALS = [60, 120, 180, 240, 300, 360];
+  const PET_STAGES = ['Sprout', 'Wisp', 'Glow', 'Star'];
+  const PET_NEXT = [3, 10, 25, 0];
+  // It grows with good days (days you stayed under your screen-time goal).
+  function petStage(xp) {
+    const x = Number(xp) || 0;
+    return x >= 25 ? 3 : x >= 10 ? 2 : x >= 3 ? 1 : 0;
+  }
+  // o: { hour, mins (screen time today, or -1 when unknown), scroll (social, video and games), goal, kept (Not now taps today) }
+  function petMood(o) {
+    if (o.hour >= 23 || o.hour < 6) return 'sleepy';
+    if (o.mins >= 0) {
+      if (o.scroll >= 60) return 'grumpy';
+      if (o.goal && o.mins > o.goal) return 'tired';
+    }
+    if (o.kept > 0) return 'proud';
+    if (o.mins >= 0 && o.goal && o.mins <= o.goal * 0.4) return 'happy';
+    return 'ok';
+  }
+  function petLines(mood, o) {
+    const known = o.mins >= 0;
+    const m = known ? fmtMins(o.mins) : '';
+    const g = o.goal % 60 ? fmtMins(o.goal) : (o.goal / 60) + 'h';
+    const L = {
+      sleepy: ['It’s late… I’m sleepy. Are you?', 'Zzz… oh! Still up? Bed soon?', known ? m + ' on the phone today. Let’s rest.' : 'Let’s both get some sleep.'],
+      grumpy: [fmtMins(o.scroll) + ' of scrolling and videos today. My eyes hurt.', 'Maybe put the feed down for a bit?', 'Hmph. Too much scrolling.'],
+      tired: [m + ' today. That’s past our ' + g + ' goal.', 'I’m worn out. Phone break?', 'Let’s take a walk without the phone.'],
+      proud: ['You put it down ' + o.kept + (o.kept === 1 ? ' time' : ' times') + ' today. Proud of you!', 'Look at you, taking breaks!', 'Breaks make me glow.'],
+      happy: [known ? 'Only ' + m + ' today. I feel great!' : 'I feel great!', 'Hi! Good day so far.', 'Tap me again, it tickles.'],
+      ok: [known ? m + ' today. We’re doing okay.' : 'Hey there!', 'Hey there!', known ? 'Goal: under ' + g + '. We can do it.' : 'What are we doing today?']
+    };
+    return L[mood] || L.ok;
+  }
+  // Yesterday's record ({ day, mins }) once a new day starts: was it a good day? null when there's nothing to judge.
+  function petJudge(rec, today, goal) {
+    if (!rec || !rec.day || rec.day === today || !(Number(rec.mins) > 0)) return null;
+    return Number(rec.mins) <= goal;
+  }
+
   // Remember a search: newest first, no repeats, six at most.
   function addRecent(list, q) {
     q = String(q || '').trim().slice(0, 60);
@@ -1110,6 +1162,7 @@
   }
 
   const Core = {
+    PET_GOALS, PET_STAGES, PET_NEXT, petStage, petMood, petLines, petJudge,
     INK_N, INK_MATCH, inkShape, inkDistance, inkMatch, inkLength, clipKind, dustLevel, orbitSecs,
     command, fuzzy, near, forNow, logHour, holiday, dressTheme, sky, dusk, easter,
     SELF, GROUPS, GROUP_NAME, GROUP_TAG, BOXES, ACCENTS, ACCENT_NAME, DOCK_KINDS, LETTERS,

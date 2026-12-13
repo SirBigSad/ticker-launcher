@@ -558,4 +558,31 @@ test('dust levels, moon speed and the new switches', () => {
   assert.deepStrictEqual([s.dust, s.moons, s.clip], [false, false, false]);
 });
 
+test('the pocket pet: moods, growth and its settings', () => {
+  const o = (x) => Object.assign({ hour: 14, mins: 60, scroll: 10, goal: 180, kept: 0 }, x);
+  assert.strictEqual(C.petMood(o({ hour: 23 })), 'sleepy');
+  assert.strictEqual(C.petMood(o({ hour: 3, mins: 10 })), 'sleepy');
+  assert.strictEqual(C.petMood(o({ scroll: 75 })), 'grumpy');
+  assert.strictEqual(C.petMood(o({ mins: 200 })), 'tired');
+  assert.strictEqual(C.petMood(o({ kept: 2, mins: 100 })), 'proud');
+  assert.strictEqual(C.petMood(o({ mins: 50 })), 'happy');
+  assert.strictEqual(C.petMood(o({ mins: 120 })), 'ok');
+  assert.strictEqual(C.petMood(o({ mins: -1, scroll: 0 })), 'ok', 'without usage it just says hi');
+  assert.deepStrictEqual([0, 2, 3, 9, 10, 24, 25, 400].map(C.petStage), [0, 0, 1, 1, 2, 2, 3, 3]);
+  assert.ok(C.petLines('tired', o({ mins: 200 }))[0].indexOf('3h 20m') === 0);
+  assert.ok(C.petLines('proud', o({ kept: 1 }))[0].indexOf('1 time today') > 0);
+  assert.strictEqual(C.petJudge({ day: 'Sat Dec 12 2026', mins: 150 }, 'Sun Dec 13 2026', 180), true);
+  assert.strictEqual(C.petJudge({ day: 'Sat Dec 12 2026', mins: 250 }, 'Sun Dec 13 2026', 180), false);
+  assert.strictEqual(C.petJudge({ day: 'Sun Dec 13 2026', mins: 50 }, 'Sun Dec 13 2026', 180), null, 'same day: nothing yet');
+  assert.strictEqual(C.petJudge({ day: 'Sat Dec 12 2026', mins: 0 }, 'Sun Dec 13 2026', 180), null);
+  assert.strictEqual(C.petJudge(null, 'Sun Dec 13 2026', 180), null);
+  const d = C.defaults();
+  assert.deepStrictEqual(d.pet, { on: true, name: 'Pip', goal: 180, xp: 0, streak: 0 });
+  assert.deepStrictEqual([d.pulse, d.memory], [true, true]);
+  const s = C.load(JSON.stringify({ pet: { on: false, name: '  Bean   the  Great ', goal: 240, xp: 12.7, streak: -3 }, pulse: false, memory: false }));
+  assert.deepStrictEqual(s.pet, { on: false, name: 'Bean the Great', goal: 240, xp: 12, streak: 0 });
+  assert.deepStrictEqual([s.pulse, s.memory], [false, false]);
+  assert.strictEqual(C.load(JSON.stringify({ pet: { goal: 7, name: '' } })).pet.goal, 180);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

@@ -51,6 +51,15 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
   its own "pasted from your clipboard" note when Ticker reads a new copy. Gear › Clipboard magic turns it off.
 - **Dusty apps:** apps you haven't opened in a month gather dust, two months more dust, three months cobwebs.
   Opening one clears it. Gear › **Dusty apps** lists them with **Hide** and **Uninstall** (needs App usage).
+- **Your pet** sits on top of the wheel (Gear › **Your pet** to name it, set a daily screen-time goal, or hide it).
+  It's happy on light days, tired past your goal, grumpy after an hour of social, video or games, proud when you tap
+  **Not now** on a mindful pause, and asleep after 11 PM. Tap it and it talks. Every day under your goal is a good day:
+  3 good days make it a Wisp, 10 a Glow, 25 a Star. It wears a hat in December and on your birthday, and dances to music.
+  It needs App usage to see your screen time.
+- **Music pulse:** while music plays, the wheel's icons and the search button pulse to the beat (Gear › Music pulse).
+  Android calls the permission "microphone", but Ticker only reads the sound the phone itself is playing.
+- **On this day:** with photo access, a photo taken on this date in an earlier year fades in behind the clock,
+  with a "3 years ago today" tag; tap the tag to open the photo. Screenshots and downloads are skipped. Gear › On this day.
 - **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
 - **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
   Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply
