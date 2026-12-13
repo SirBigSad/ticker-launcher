@@ -81,7 +81,8 @@ To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
 
 Gear › **Lock screen**. Ticker's lock screen shows over Samsung's lock: the clock in the month's colors, your
 notifications grouped by app (tap one to read it and quick-reply without unlocking; swipe a card sideways to
-clear that app's notifications, or one message inside an open card), the music card, and Camera,
+clear that app's notifications, or one message inside an open card), the music card (swipe it away to hide it until
+something else plays, or until it plays again if it was paused), and Camera,
 Flashlight and Timer around a big unlock button in the thumb corner. Under the date: your next alarm, the weather and the
 battery. Deliveries, rides, timers and downloads that are still going get a **live card** at the top with a progress
 bar or a running clock. Double-tap an empty spot to turn the screen off (uses Double-tap to lock). Swipe up anywhere or tap the button to unlock:

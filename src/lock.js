@@ -216,11 +216,31 @@
     });
   }
 
+  // A swiped-away music card stays hidden (even after unlocking and locking again) until a different
+  // song or video plays, or, if it was paused, until it plays again. Same rule as the home screen.
+  const MHIDE = 'ticker.lock.mhide';
+  const mediaKeyOf = (m) => (m && m.title ? m.pkg + '|' + m.title : '');
+  function mediaShown() {
+    const key = mediaKeyOf(media);
+    if (!key) return false;
+    let h = null;
+    try { h = JSON.parse(localStorage.getItem(MHIDE) || 'null'); } catch (e) { h = null; }
+    if (h && (h.key !== key || (h.paused && media.playing))) {
+      try { localStorage.removeItem(MHIDE); } catch (e) { /* storage off */ }
+      h = null;
+    }
+    return !h;
+  }
+  function hideMedia() {
+    const paused = !media.playing;
+    try { localStorage.setItem(MHIDE, JSON.stringify({ key: mediaKeyOf(media), paused: paused })); } catch (e) { /* storage off */ }
+    toast(paused ? 'Hidden until it plays again' : 'Hidden until the next song');
+  }
   function mediaHtml() {
     const m = media;
-    if (!m || !m.title) return '';
+    if (!mediaShown()) return '';
     const appName = (byPkg[m.pkg] || {}).l || 'Music';
-    return '<div class="mcard"><span class="mopen" aria-hidden="false">' +
+    return '<div class="mcard" data-swipe="media" data-clear="true"><span class="mopen" aria-hidden="false">' +
       '<span class="mart" aria-hidden="true">' + svg(I.music, 20) + (m.art ? '<img src="/art.png?v=' + esc(m.art) + '" alt="" onerror="this.remove()">' : '') + '</span>' +
       '<span class="mtx"><span class="mtt">' + esc(m.title) + '</span><span class="mar">' + esc([m.artist, appName].filter(Boolean).join(' · ')) + '</span>' +
       (m.dur > 0 ? '<span class="mtrack"><i id="mbar"></i></span>' : '') + '</span></span>' +
@@ -249,7 +269,7 @@
       const open = ui.open ? inbox.filter((g) => g.p === ui.open) : [];
       if (open.length) h += groupHtml(open[0], 0);
       else {
-        const hasMusic = !!(media && media.title);
+        const hasMusic = mediaShown();
         const room = Math.max(1, Math.floor((roomBelow() - 28 - (hasMusic ? 74 : 0) - lives.length * 78 - 24) / 78));
         h += inbox.slice(0, room).map(groupHtml).join('');
         if (inbox.length > room) h += '<div class="lhead"><span></span><span>+' + (inbox.length - room) + ' MORE ' + (inbox.length - room === 1 ? 'APP' : 'APPS') + '</span></div>';
@@ -373,10 +393,12 @@
       el.style.overflow = 'hidden';
       void el.offsetHeight;
       el.style.height = '0px';
-      if (kind === 'group') el.style.marginTop = '-8px';
+      if (kind !== 'note') el.style.marginTop = '-8px';
     }, 170);
     setTimeout(() => {
-      if (kind === 'group') {
+      if (kind === 'media') {
+        hideMedia();
+      } else if (kind === 'group') {
         call('dismissAll', p);
         inbox = inbox.filter((g) => g.p !== p);
         if (ui.open === p) { ui.open = ''; ui.writing = ''; }
@@ -386,7 +408,7 @@
         if (!inbox.some((g) => g.p === ui.open)) { ui.open = ''; ui.writing = ''; }
       }
       renderMid();
-      setTimeout(() => { loadNotes(); renderMid(); }, 500);
+      if (kind !== 'media') setTimeout(() => { loadNotes(); renderMid(); }, 500);
     }, 380);
   }
 
@@ -401,7 +423,7 @@
   }
   document.addEventListener('pointerdown', (e) => {
     if (e.target.closest('input, form')) return;
-    const card = e.target.closest('[data-swipe="note"]') || e.target.closest('[data-swipe="group"]');
+    const card = e.target.closest('[data-swipe="note"]') || e.target.closest('[data-swipe="group"]') || e.target.closest('[data-swipe="media"]');
     drag = { id: e.pointerId, y: e.clientY, x: e.clientX, t: Date.now(), dy: 0, dx: 0, axis: '', el: card, past: false };
     swallow = false;
   });

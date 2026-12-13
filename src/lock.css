@@ -61,3 +61,4 @@ body.lockpage { overflow: hidden; }
 .lvbar.busy i { width: 35%; animation: livebusy 1.3s ease-in-out infinite; }
 @keyframes livebusy { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
 .lvt { font-family: var(--round); font-size: 22px; font-weight: 600; letter-spacing: -.5px; color: var(--acctext); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.lockpage .mcard { touch-action: none; will-change: transform; }
