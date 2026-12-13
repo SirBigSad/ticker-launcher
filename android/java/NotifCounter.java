@@ -11,6 +11,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -75,6 +76,7 @@ public class NotifCounter extends NotificationListenerService {
                     }
                     Notification n = s.getNotification();
                     if (n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
+                    if (isMedia(s)) continue;                         // what's playing: the music card shows it
                     m.merge(s.getPackageName(), 1, Integer::sum);
                     lists.computeIfAbsent(s.getPackageName(), k -> new ArrayList<>()).add(s);
                 }
@@ -98,7 +100,7 @@ public class NotifCounter extends NotificationListenerService {
         if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return false;
         if (Notification.CATEGORY_TRANSPORT.equals(n.category) || Notification.CATEGORY_CALL.equals(n.category)) return false;
         Bundle x = n.extras;
-        if (x == null || x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return false;   // music has its own card
+        if (x == null || isMedia(s)) return false;   // music and videos have their own card
         if (LIVE_APPS.contains(s.getPackageName())) return true;
         boolean progress = x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
         boolean clock = x.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false);
@@ -106,6 +108,29 @@ public class NotifCounter extends NotificationListenerService {
             || Notification.CATEGORY_ALARM.equals(n.category) || "stopwatch".equals(n.category);
         boolean promoted = Build.VERSION.SDK_INT >= 36 && (n.flags & 0x00040000) != 0;   // Android 16 live updates
         return progress || clock || kind || promoted;
+    }
+
+    /**
+     * A notification for something playing (music, a video, a podcast). Paused players stop being "ongoing",
+     * and Samsung also posts its own copy from System UI ("MediaOngoingActivity"), so both are caught here.
+     */
+    static boolean isMedia(StatusBarNotification s) {
+        Notification n = s.getNotification();
+        if (n == null) return false;
+        if (Notification.CATEGORY_TRANSPORT.equals(n.category)) return true;
+        Bundle x = n.extras;
+        if (x != null) {
+            if (x.containsKey(Notification.EXTRA_MEDIA_SESSION)) return true;
+            String tpl = x.getString(Notification.EXTRA_TEMPLATE);
+            if (tpl != null && tpl.contains("Media")) return true;
+        }
+        if ("com.android.systemui".equals(s.getPackageName())) {
+            String ch = n.getChannelId() == null ? "" : n.getChannelId().toLowerCase(Locale.ROOT);
+            CharSequence t = x == null ? null : x.getCharSequence(Notification.EXTRA_TITLE);
+            String title = t == null ? "" : t.toString().toLowerCase(Locale.ROOT);
+            return ch.contains("media") || title.contains("media") || title.contains("ongoingactivity");
+        }
+        return false;
     }
 
     private static void changed() {
