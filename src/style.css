@@ -159,7 +159,7 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .hub.small { position: absolute; width: 64px; height: 64px; border-radius: 32px; }
 
 .dbody { flex: 1; min-height: 0; position: relative; }
-.dlist { position: absolute; left: 0; top: 0; bottom: 0; right: 92px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 100px; }
+.dlist { position: absolute; left: 0; top: 0; bottom: 0; right: 96px; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 100px; }
 .dsec { position: sticky; top: 0; z-index: 1; height: 34px; display: flex; align-items: baseline; gap: 8px; padding-top: 4px; background: var(--bg); }
 .dsec b { font-family: var(--round); font-size: 20px; font-weight: 600; color: var(--acctext); }
 .dsec span { font-size: 12px; color: var(--muted); }
@@ -170,10 +170,11 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .added { font-size: 13px; font-weight: 600; color: var(--acctext); }
 .added.soft { color: var(--muted); }
 .dempty { padding: 30px 6px; font-size: 14px; color: var(--muted); }
-.dial { position: absolute; right: -20px; top: 0; bottom: 0; width: 112px; touch-action: none; }
-.dial svg { position: absolute; right: 0; pointer-events: none; }
-.dlab { position: absolute; right: 0; width: 100px; height: 44px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; transform: translateY(-50%);
-  color: var(--muted); font: 600 11px/1 'Inter', sans-serif; letter-spacing: .8px; text-transform: uppercase; transition: top .25s var(--spring), opacity .2s ease; }
+.dial { position: absolute; right: -6px; top: 0; bottom: 0; width: 120px; touch-action: none; overflow: hidden; }
+.dial svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+.dlab { position: absolute; left: 0; width: 80px; height: 44px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; transform: translateY(-50%);
+  color: var(--muted); font: 600 11px/1 'Inter', sans-serif; letter-spacing: .8px; text-transform: uppercase; transition: top .3s var(--spring), left .3s var(--spring), opacity .2s ease, color .2s ease; }
+.dlab:active:not(:disabled) { transform: translateY(-50%) scale(.95); }
 .dlab small { font-size: 10px; letter-spacing: 0; color: var(--muted); opacity: .8; }
 .dlab.on { color: var(--acctext); font-size: 14px; }
 .dial .ptr { position: absolute; width: 0; height: 0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 10px solid var(--acc); transform: translateY(-50%); }

@@ -585,23 +585,36 @@
     dl.scrollTop = keep;
     renderDial(groups);
   }
+  // The dial: a big ring off the right edge; group names sit on its band, the picked one at the pointer.
+  const DIAL = { cx: 330, rOut: 300, rIn: 236, rMid: 268, gap: 48 };
   function renderDial(groups) {
     const dial = $('dial');
     const H = dial.clientHeight || 500;
+    const W = dial.clientWidth || 120;
     const cy = Math.round(H * 0.42);
-    const s = Math.max(0, groups.findIndex((g) => g[0] === ui.drawer.g));
-    let h = '<svg width="112" height="' + H + '" aria-hidden="true"><circle cx="152" cy="' + cy + '" r="150" fill="var(--chip)" stroke="var(--chipb)"/>' +
-      '<circle cx="152" cy="' + cy + '" r="96" fill="var(--bg)" stroke="var(--chipb)"/></svg>' +
-      '<span class="ptr" style="right:110px;top:' + cy + 'px"></span>';
-    for (let k = -2; k <= 2; k++) {
-      const idx = s + k;
-      if (idx < 0 || idx >= groups.length) continue;
-      const g = groups[idx];
-      const on = k === 0;
-      h += '<button type="button" class="dlab' + (on ? ' on' : '') + '" data-act="dialg" data-g="' + g[0] + '" aria-pressed="' + on + '" style="top:' + (cy + k * 46) + 'px;right:' + (-4 + k * k * 5) + 'px;opacity:' + (on ? 1 : 0.85 - Math.abs(k) * 0.15) + '">' +
-        esc(g[1]) + '<small>' + g[2] + '</small></button>';
+    const key = groups.map((g) => g[0] + ':' + g[2]).join(',') + '|' + H + '|' + W;
+    if (dial.dataset.key !== key) {
+      dial.dataset.key = key;
+      dial.innerHTML = '<svg width="' + W + '" height="' + H + '" aria-hidden="true">' +
+        '<circle cx="' + DIAL.cx + '" cy="' + cy + '" r="' + DIAL.rOut + '" fill="var(--chip)" stroke="var(--chipb)"/>' +
+        '<circle cx="' + DIAL.cx + '" cy="' + cy + '" r="' + DIAL.rIn + '" fill="var(--bg)" stroke="var(--chipb)"/></svg>' +
+        '<span class="ptr" style="left:' + (DIAL.cx - DIAL.rOut - 12) + 'px;top:' + cy + 'px"></span>' +
+        groups.map((g) => '<button type="button" class="dlab" data-act="dialg" data-g="' + g[0] + '">' + esc(g[1]) + '<small>' + g[2] + '</small></button>').join('');
     }
-    dial.innerHTML = h;
+    const s = Math.max(0, groups.findIndex((g) => g[0] === ui.drawer.g));
+    dial.querySelectorAll('.dlab').forEach((b, i) => {
+      const k = i - s;
+      const dy = k * DIAL.gap;
+      const shown = Math.abs(k) <= 2;
+      const x = DIAL.cx - Math.sqrt(Math.max(0, DIAL.rMid * DIAL.rMid - dy * dy));
+      b.style.left = Math.round(x - 40) + 'px';
+      b.style.top = (cy + Math.max(-3, Math.min(3, k)) * DIAL.gap) + 'px';
+      b.style.opacity = shown ? String(k === 0 ? 1 : 0.85 - Math.abs(k) * 0.15) : '0';
+      b.style.pointerEvents = shown ? 'auto' : 'none';
+      b.classList.toggle('on', k === 0);
+      b.setAttribute('aria-pressed', String(k === 0));
+      b.tabIndex = shown ? 0 : -1;
+    });
   }
   function pickInDrawer(a) {
     const d = ui.drawer;
