@@ -18,7 +18,8 @@ body.lockpage { overflow: hidden; }
 .lhead span + span { color: var(--muted); }
 .lnone { display: flex; align-items: center; gap: 8px; padding: 0 4px; font-size: 14px; color: var(--soft); }
 .lnone svg { color: var(--acctext); }
-.lcard { border-radius: 18px; background: var(--chip); border: 1px solid var(--chipb); overflow: hidden; }
+.lcard { border-radius: 18px; background: var(--chip); border: 1px solid var(--chipb); overflow: hidden; touch-action: none; will-change: transform; }
+.lnote { will-change: transform; }
 .lgrp { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; background: none; color: inherit; text-align: left; }
 .lgrp .bub { width: 40px; height: 40px; font-size: 17px; flex-shrink: 0; }
 .lgrp .lx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

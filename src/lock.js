@@ -145,13 +145,14 @@
     let line;
     if (mode === 'all') line = (top.who ? '<b>' + esc(top.who) + '</b> ' : '') + esc(top.text);
     else line = n + ' new ' + (n === 1 ? 'notification' : 'notifications');
-    let h = '<div class="lcard' + (open ? ' open' : '') + '"><button type="button" class="lgrp" data-act="grp" data-p="' + esc(g.p) + '" aria-expanded="' + open + '">' +
+    const clears = g.items.some((x) => x.clear);
+    let h = '<div class="lcard' + (open ? ' open' : '') + '" data-swipe="group" data-p="' + esc(g.p) + '" data-clear="' + clears + '"><button type="button" class="lgrp" data-act="grp" data-p="' + esc(g.p) + '" aria-expanded="' + open + '">' +
       appIcon(g.p, name, 44, y) +
       '<span class="lx"><span class="la">' + esc(name) + ' · ' + esc(C.ago(top.t, Date.now())) + '</span><span class="lm">' + line + '</span></span>' +
       '<span class="ln">' + n + '</span><span class="lc">' + svg(mode === 'all' ? I.chev : I.lock, mode === 'all' ? 16 : 15, 2.2) + '</span></button>';
     if (open) {
       const shown = g.items.slice(0, 3);
-      h += shown.map((x) => '<button type="button" class="lnote" data-act="nopen" data-k="' + esc(x.k) + '"><span>' + (x.who ? '<b>' + esc(x.who) + ':</b> ' : '') + esc(x.text) + '</span><time>' + esc(C.ago(x.t, Date.now())) + '</time></button>').join('');
+      h += shown.map((x) => '<button type="button" class="lnote" data-act="nopen" data-swipe="note" data-k="' + esc(x.k) + '" data-p="' + esc(g.p) + '" data-clear="' + !!x.clear + '"><span>' + (x.who ? '<b>' + esc(x.who) + ':</b> ' : '') + esc(x.text) + '</span><time>' + esc(C.ago(x.t, Date.now())) + '</time></button>').join('');
       if (n > shown.length) h += '<div class="lmore">' + (n - shown.length) + ' more after you unlock</div>';
       const r = state.lock.replies ? shown.find((x) => x.reply) : null;
       if (r && ui.writing === r.k) {
@@ -196,7 +197,7 @@
     if (!status.notif || mode === 'off' || !total) {
       h += '<div class="lnone">' + svg(I.check, 16, 2.4) + (total && mode === 'off' ? total + ' new · unlock to see' : 'All caught up') + '</div>';
     } else {
-      h += '<div class="lhead"><span>NOTIFICATIONS · ' + total + '</span><span>' + (mode === 'all' ? 'TAP TO OPEN' : 'UNLOCK TO READ') + '</span></div>';
+      h += '<div class="lhead"><span>NOTIFICATIONS · ' + total + '</span><span>' + (mode === 'all' ? 'TAP OR SWIPE AWAY' : 'SWIPE AWAY TO CLEAR') + '</span></div>';
       const open = ui.open ? inbox.filter((g) => g.p === ui.open) : [];
       if (open.length) h += groupHtml(open[0], 0);
       else {
@@ -306,6 +307,40 @@
     if (f) sendReply(f.dataset.k, ($('lwin') || {}).value);
   });
 
+  // ---- swipe a notification sideways to clear it -------------------------------------------
+  // A whole app's card clears all of that app's notifications; inside an open card, one message at a time.
+  // Ones that can't be cleared (an ongoing call, a delivery being tracked) stretch a little and snap back.
+  function clearSwiped(el, dir) {
+    const kind = el.dataset.swipe;
+    const p = el.dataset.p;
+    const k = el.dataset.k;
+    buzz('click');
+    el.style.transition = 'transform .18s ease-out, opacity .18s ease-out';
+    el.style.transform = 'translateX(' + (dir * (window.innerWidth || 390)) + 'px)';
+    el.style.opacity = '0';
+    setTimeout(() => {
+      el.style.transition = 'height .18s ease-out, margin .18s ease-out';
+      el.style.height = el.offsetHeight + 'px';
+      el.style.overflow = 'hidden';
+      void el.offsetHeight;
+      el.style.height = '0px';
+      if (kind === 'group') el.style.marginTop = '-8px';
+    }, 170);
+    setTimeout(() => {
+      if (kind === 'group') {
+        call('dismissAll', p);
+        inbox = inbox.filter((g) => g.p !== p);
+        if (ui.open === p) { ui.open = ''; ui.writing = ''; }
+      } else {
+        call('dismiss', k);
+        inbox = inbox.map((g) => g.p !== p ? g : Object.assign({}, g, { items: g.items.filter((x) => x.k !== k) })).filter((g) => g.items.length);
+        if (!inbox.some((g) => g.p === ui.open)) { ui.open = ''; ui.writing = ''; }
+      }
+      renderMid();
+      setTimeout(() => { loadNotes(); renderMid(); }, 500);
+    }, 380);
+  }
+
   // ---- swipe up anywhere to unlock -----------------------------------------------------------
   let drag = null;
   let swallow = false;
@@ -317,22 +352,50 @@
   }
   document.addEventListener('pointerdown', (e) => {
     if (e.target.closest('input, form')) return;
-    drag = { id: e.pointerId, y: e.clientY, x: e.clientX, dy: 0, moved: false };
+    const card = e.target.closest('[data-swipe="note"]') || e.target.closest('[data-swipe="group"]');
+    drag = { id: e.pointerId, y: e.clientY, x: e.clientX, t: Date.now(), dy: 0, dx: 0, axis: '', el: card, past: false };
     swallow = false;
   });
   document.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
-    const dy = Math.min(0, e.clientY - drag.y);
-    if (!drag.moved && Math.abs(e.clientY - drag.y) > 12 && Math.abs(e.clientY - drag.y) > Math.abs(e.clientX - drag.x)) drag.moved = true;
-    if (drag.moved) { drag.dy = dy; slideTo(dy, false); }
+    const mx = e.clientX - drag.x;
+    const my = e.clientY - drag.y;
+    if (!drag.axis) {
+      if (drag.el && Math.abs(mx) > 12 && Math.abs(mx) > Math.abs(my) * 1.2) {
+        drag.axis = 'x';
+        drag.el.style.transition = '';
+      } else if (Math.abs(my) > 12 && Math.abs(my) > Math.abs(mx)) drag.axis = 'y';
+    }
+    if (drag.axis === 'x') {
+      const free = drag.el.dataset.clear === 'true';
+      const dx = free ? mx : Math.sign(mx) * Math.min(40, Math.abs(mx) * 0.3);
+      drag.dx = dx;
+      drag.el.style.transform = 'translateX(' + dx + 'px)';
+      drag.el.style.opacity = free ? String(Math.max(0.25, 1 - Math.abs(dx) / ((window.innerWidth || 390) * 0.9))) : '';
+      const past = free && Math.abs(dx) > 110;
+      if (past !== drag.past) { drag.past = past; if (past) buzz('tick'); }
+    } else if (drag.axis === 'y') {
+      drag.dy = Math.min(0, my);
+      slideTo(drag.dy, false);
+    }
   });
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
-    if (!d.moved) return;
+    if (!d.axis) return;
     swallow = true;
     setTimeout(() => { swallow = false; }, 50);
+    if (d.axis === 'x') {
+      const fast = Math.abs(d.dx) > 50 && Math.abs(d.dx) / Math.max(1, Date.now() - d.t) > 0.6;
+      if (e.type !== 'pointercancel' && d.el.dataset.clear === 'true' && (Math.abs(d.dx) > 110 || fast)) clearSwiped(d.el, d.dx < 0 ? -1 : 1);
+      else {
+        d.el.style.transition = 'transform .2s ease-out, opacity .2s ease-out';
+        d.el.style.transform = '';
+        d.el.style.opacity = '';
+      }
+      return;
+    }
     if (d.dy < -110) unlock('');
     else slideTo(0, true);
   }

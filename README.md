@@ -80,7 +80,8 @@ To give a new app its own drawing, add its name to `MAP` in `src/glyphs.js`.
 ## Lock screen
 
 Gear › **Lock screen**. Ticker's lock screen shows over Samsung's lock: the clock in the month's colors, your
-notifications grouped by app (tap one to read it and quick-reply without unlocking), the music card, and Camera,
+notifications grouped by app (tap one to read it and quick-reply without unlocking; swipe a card sideways to
+clear that app's notifications, or one message inside an open card), the music card, and Camera,
 Flashlight and Timer around a big unlock button in the thumb corner. Swipe up anywhere or tap the button to unlock:
 that hands off to Android's own fingerprint, face or PIN, so the phone is exactly as secure as before.
 
