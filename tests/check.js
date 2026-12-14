@@ -585,4 +585,48 @@ test('the pocket pet: moods, growth and its settings', () => {
   assert.strictEqual(C.load(JSON.stringify({ pet: { goal: 7, name: '' } })).pet.goal, 180);
 });
 
+test('secret words keep only valid entries and match what you type', () => {
+  assert.deepStrictEqual(C.defaults().words.map((x) => x.w), ['party', 'bye']);
+  const w = C.load(JSON.stringify({ words: [{ w: ' GM ', do: 'apps', apps: [{ p: 'com.a', c: 'com.a.M' }, { p: 'com.a', c: 'com.a.M' }] }, { w: 'gm', do: 'lock' },
+    { w: 'x', do: 'lock' }, { w: 'boom', do: 'explode' }, { w: 'empty', do: 'apps', apps: [] }, { w: 'lights out', do: 'torch', apps: [{ p: 'com.b', c: 'c' }] }] })).words;
+  assert.deepStrictEqual(w, [{ w: 'gm', do: 'apps', apps: [{ p: 'com.a', c: 'com.a.M' }] }, { w: 'lights out', do: 'torch', apps: [] }]);
+  assert.deepStrictEqual(C.load(JSON.stringify({ words: [] })).words, [], 'you can delete them all');
+  assert.strictEqual(C.findWord(w, '  Lights  OUT ').do, 'torch');
+  assert.strictEqual(C.findWord(w, 'gmail'), null);
+  assert.strictEqual(C.cleanWord('<b>'), '');
+});
+
+test('the pet sums up what you missed', () => {
+  const inbox = [
+    { p: 'm', items: [{ k: '1', who: 'Mom', text: 'hi', reply: true }, { k: '2', who: 'Mom', text: 'there?', reply: true }, { k: '3', who: 'Mom', text: '?', reply: true }, { k: '4', who: 'Dana', text: 'yo', reply: true }] },
+    { p: 'g', items: [{ k: '5', who: 'Kenworth Parts', text: 'Your order shipped. Tracking inside.' }, { k: '6', who: 'Promo', text: '50% off' }, { k: '7', who: 'News', text: 'x' }] },
+    { p: 'd', items: [{ k: '8', who: 'Missed call', text: 'Mike Shop' }] }
+  ];
+  const d = C.digest(inbox);
+  assert.strictEqual(d.text, '3 from Mom, 1 from Dana, a missed call from Mike Shop, a package shipped, the other 2 can wait.');
+  assert.strictEqual(d.keys.length, 8);
+  assert.strictEqual(C.digest([{ p: 'g', items: [{ k: '1', who: 'Promo', text: 'x' }, { k: '2', who: 'b', text: 'y' }] }]).text, '2 new, but no messages or calls.');
+  assert.strictEqual(C.digest([{ p: 'a', items: [{ k: '1', who: 'UPS', text: 'Your package was delivered' }] }]).text, 'A package was delivered.');
+  assert.strictEqual(C.digest([]).text, '');
+});
+
+test('your week adds up screen time, pickups and good days', () => {
+  const t0 = new Date(2026, 11, 7, 12).getTime();
+  const mins = [200, 95, 310, 150, 0, 240, 120];
+  const data = { days: mins.map((m, i) => ({ t: t0 + i * 86400000, mins: m, picks: 40 + i })), apps: [['com.a', 300], ['com.b', 120.4], ['bad'], ['com.c', 0]] };
+  const st = C.weekStats(data, 180);
+  assert.strictEqual(st.total, 1115);
+  assert.strictEqual(st.avg, 186, 'a day with no data is not averaged in');
+  assert.strictEqual(st.best.mins, 95);
+  assert.strictEqual(st.worst.mins, 310);
+  assert.strictEqual(st.picks, 301);
+  assert.strictEqual(st.picksAvg, 43);
+  assert.deepStrictEqual([st.good, st.counted], [3, 6]);
+  assert.deepStrictEqual(st.apps, [{ p: 'com.a', mins: 300 }, { p: 'com.b', mins: 120 }]);
+  assert.strictEqual(C.weekStats({}, 180), null);
+  assert.strictEqual(C.weekStats({ days: [{ t: 1, mins: 0, picks: 3 }] }, 180), null);
+  const s = C.load(JSON.stringify({ shots: false, surge: false, wrapped: false }));
+  assert.deepStrictEqual([s.shots, s.surge, s.wrapped], [false, false, false]);
+});
+
 console.log(passed + ' checks passed' + (process.exitCode ? ', some failed' : ''));

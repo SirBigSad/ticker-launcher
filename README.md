@@ -60,6 +60,16 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
   Android calls the permission "microphone", but Ticker only reads the sound the phone itself is playing.
 - **On this day:** with photo access, a photo taken on this date in an earlier year fades in behind the clock,
   with a "3 years ago today" tag; tap the tag to open the photo. Screenshots and downloads are skipped. Gear › On this day.
+- **Pip reads your notifications:** a white dot on your pet means there's news. Tap it for one line on what you
+  missed ("3 from Mom, a package shipped, the other 2 can wait"). It only tells you about each notification once.
+- **Screenshot shelf:** take a screenshot, go home, and it's waiting on a card with **Share**, **Edit** and **Delete**
+  (Android asks before deleting). Needs photo access. Gear › Screenshot shelf.
+- **Your week:** every Sunday a card opens a recap you tap through: total screen time, top apps, pickups, your best
+  day, and how many days stayed under your goal. Gear › **Your week** shows it any time. Needs App usage.
+- **Power surge:** plug in and sparks fly into the wheel; while charging, an arc around the wheel shows the battery.
+  At 15% or less the glow dims and flickers. Gear › Power surge.
+- **Secret words:** Gear › **Secret words**. Give a word something to do (open up to 4 apps, throw confetti, lock the
+  phone, or the flashlight), then type it in search and press Enter. `party` and `bye` come ready-made.
 - **Swipe up** for All apps. Turn the **dial** on the right (tap or drag it) to show one group, or type to search.
 - **Swipe down** (or tap the "new" line under the clock) for the **Inbox**: every notification, grouped by app.
   Tap a bubble at the top to see one app. Tap a card to open it, swipe it left to clear it, tap a quick reply

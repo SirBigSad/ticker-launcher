@@ -48,6 +48,10 @@
       pet: { on: true, name: 'Pip', goal: 180, xp: 0, streak: 0 },
       pulse: true,
       memory: true,
+      shots: true,
+      surge: true,
+      wrapped: true,
+      words: [{ w: 'party', do: 'confetti', apps: [] }, { w: 'bye', do: 'lock', apps: [] }],
       tips: true,
       replies: ['On my way', 'Yes', 'Call you'],
       recent: []
@@ -166,7 +170,19 @@
       if (m && Number(m[1]) >= 1 && Number(m[1]) <= 12 && Number(m[2]) >= 1 && Number(m[2]) <= 31) s.living.bday = b;
     }
     if (d.depth === false) s.depth = false;
-    ['dust', 'moons', 'clip', 'pulse', 'memory'].forEach((k) => { if (d[k] === false) s[k] = false; });
+    ['dust', 'moons', 'clip', 'pulse', 'memory', 'shots', 'surge', 'wrapped'].forEach((k) => { if (d[k] === false) s[k] = false; });
+    if (Array.isArray(d.words)) {
+      const seenW = {};
+      s.words = [];
+      d.words.forEach((x) => {
+        const w = cleanWord(x && x.w);
+        if (!w || seenW[w] || WORD_DO.indexOf(x.do) < 0 || s.words.length >= 30) return;
+        const apps = Array.isArray(x.apps) ? uniqueApps(x.apps.filter(isApp).map((a) => ({ p: a.p, c: a.c }))).slice(0, 4) : [];
+        if (x.do === 'apps' && !apps.length) return;
+        seenW[w] = true;
+        s.words.push({ w: w, do: x.do, apps: x.do === 'apps' ? apps : [] });
+      });
+    }
     if (d.pet && typeof d.pet === 'object') {
       const P = d.pet;
       if (P.on === false) s.pet.on = false;
@@ -1114,6 +1130,80 @@
     return a > 4 * 3600000 ? 2.6 : a > 3600000 ? 4.5 : a > 600000 ? 8 : 13;
   }
 
+  // ---- secret words: your own code words in search --------------------------------------------
+  const WORD_DO = ['apps', 'confetti', 'lock', 'torch'];
+  const cleanWord = (w) => {
+    const t = String(w == null ? '' : w).toLowerCase().replace(/\s+/g, ' ').trim();
+    return /^[a-z0-9][a-z0-9 ]{1,19}$/.test(t) ? t : '';
+  };
+  function findWord(words, q) {
+    const t = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    return (words || []).find((x) => x.w === t) || null;
+  }
+
+  // ---- what you missed, in one line (the pet says it) ------------------------------------------
+  // groups: the inbox, [{ p, l, items: [{ k, who, text, reply }] }]. Returns { text, keys }.
+  function digest(groups) {
+    const from = {};
+    const order = [];
+    let calls = '';
+    let pkg = '';
+    let other = 0;
+    const keys = [];
+    (groups || []).forEach((g) => {
+      (g && Array.isArray(g.items) ? g.items : []).forEach((n) => {
+        if (!n || !n.k) return;
+        keys.push(n.k);
+        const who = String(n.who || '').trim();
+        const both = who + ' ' + String(n.text || '');
+        if (/missed call/i.test(both)) {
+          const name = /missed call/i.test(who) ? String(n.text || '').trim() : who;
+          if (!calls) calls = name && name.length <= 24 && !/missed call/i.test(name) ? 'a missed call from ' + name : 'a missed call';
+        } else if (/\b(out for delivery|delivered|shipped|has shipped|arriving|on its way|your order is on the way)\b/i.test(both) && !n.reply) {
+          const now = /delivered/i.test(both) ? 'a package was delivered' : /out for delivery|arriving/i.test(both) ? 'a package is out for delivery' : 'a package shipped';
+          if (!pkg || /delivered/.test(now)) pkg = now;
+        } else if (n.reply && who) {
+          if (!from[who]) { from[who] = 0; order.push(who); }
+          from[who]++;
+        } else other++;
+      });
+    });
+    if (!keys.length) return { text: '', keys: [] };
+    const parts = [];
+    order.sort((a, b) => from[b] - from[a]);
+    order.slice(0, 2).forEach((w) => parts.push(from[w] + ' from ' + (w.length > 18 ? w.slice(0, 17) + '…' : w)));
+    const moreMsgs = order.slice(2).reduce((t, w) => t + from[w], 0);
+    if (calls) parts.push(calls);
+    if (pkg) parts.push(pkg);
+    const rest = other + moreMsgs;
+    let text;
+    if (!parts.length) text = keys.length === 1 ? 'Just 1 new thing, and it’s not a message.' : keys.length + ' new, but no messages or calls.';
+    else {
+      if (rest) parts.push(rest === 1 ? '1 more can wait' : 'the other ' + rest + ' can wait');
+      text = parts.join(', ') + '.';
+      text = text.charAt(0).toUpperCase() + text.slice(1);
+    }
+    return { text: text, keys: keys };
+  }
+
+  // ---- your week, wrapped -----------------------------------------------------------------------
+  // data: { days: [{ t, mins, picks }] (oldest first), apps: [[pkg, mins]] }. null when there's nothing to show.
+  function weekStats(data, goal) {
+    const days = data && Array.isArray(data.days) ? data.days.filter((d) => d && d.t > 0).map((d) => ({ t: d.t, mins: Math.max(0, Number(d.mins) || 0), picks: Math.max(0, Number(d.picks) || 0) })) : [];
+    const used = days.filter((d) => d.mins > 0);
+    if (!used.length) return null;
+    const total = used.reduce((t, d) => t + d.mins, 0);
+    const picks = days.reduce((t, d) => t + d.picks, 0);
+    const best = used.reduce((a, b) => (b.mins < a.mins ? b : a));
+    const worst = used.reduce((a, b) => (b.mins > a.mins ? b : a));
+    const apps = (data && Array.isArray(data.apps) ? data.apps : []).filter((a) => Array.isArray(a) && typeof a[0] === 'string' && Number(a[1]) > 0)
+      .map((a) => ({ p: a[0], mins: Math.round(Number(a[1])) })).slice(0, 5);
+    return {
+      days: days, total: Math.round(total), avg: Math.round(total / used.length), picks: picks, picksAvg: Math.round(picks / days.length),
+      best: best, worst: worst, good: used.filter((d) => d.mins <= goal).length, counted: used.length, apps: apps
+    };
+  }
+
   // ---- the pocket pet -------------------------------------------------------------------------
   const PET_GOALS = [60, 120, 180, 240, 300, 360];
   const PET_STAGES = ['Sprout', 'Wisp', 'Glow', 'Star'];
@@ -1162,6 +1252,7 @@
   }
 
   const Core = {
+    WORD_DO, cleanWord, findWord, digest, weekStats,
     PET_GOALS, PET_STAGES, PET_NEXT, petStage, petMood, petLines, petJudge,
     INK_N, INK_MATCH, inkShape, inkDistance, inkMatch, inkLength, clipKind, dustLevel, orbitSecs,
     command, fuzzy, near, forNow, logHour, holiday, dressTheme, sky, dusk, easter,

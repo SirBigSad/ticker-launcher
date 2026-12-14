@@ -8,6 +8,7 @@ import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.RecoverableSecurityException;
 import android.app.RemoteInput;
 import android.app.SearchManager;
 import android.app.usage.UsageEvents;
@@ -120,6 +121,16 @@ public class MainActivity extends Activity {
     private static final int REQ_RESTORE = 21;
     private static final int REQ_AUTH = 22;
     private static final int REQ_TREE = 23;
+    private static final int REQ_SHOTDEL = 24;
+    private static String weekJson = "{}";
+    private static long weekAt = 0;
+    private static volatile boolean weekBusy = false;
+    private final BroadcastReceiver power = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context c, Intent i) {
+            send(Intent.ACTION_POWER_CONNECTED.equals(i.getAction()) ? "plugged" : "power");
+        }
+    };
     private static String hourlyJson = "{}";
     private static long hourlyAt = 0;
     private static volatile boolean hourlyBusy = false;
@@ -222,6 +233,14 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(packages, f, Context.RECEIVER_EXPORTED);
         else registerReceiver(packages, f);
 
+        IntentFilter pf = new IntentFilter();
+        pf.addAction(Intent.ACTION_POWER_CONNECTED);
+        pf.addAction(Intent.ACTION_POWER_DISCONNECTED);
+        pf.addAction(Intent.ACTION_BATTERY_LOW);
+        pf.addAction(Intent.ACTION_BATTERY_OKAY);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, pf, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(power, pf);
+
         NotifCounter.listeners.add(notifWatch);
         LockScreen.arm(this);
     }
@@ -280,6 +299,7 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code, result, data);
         if (code == REQ_AUTH) { send(result == RESULT_OK ? "auth:ok" : "auth:fail"); return; }
+        if (code == REQ_SHOTDEL) { send(result == RESULT_OK ? "shotgone" : "shotkept"); return; }
         if (code == REQ_TREE) {
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 Uri tree = data.getData();
@@ -304,6 +324,7 @@ public class MainActivity extends Activity {
         NotifCounter.listeners.remove(notifWatch);
         try {
             unregisterReceiver(packages);
+            unregisterReceiver(power);
         } catch (Exception e) {
             // not registered
         }
@@ -1028,6 +1049,117 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ---- screenshot shelf: the newest screenshot, and share / edit / delete for it ----------------
+
+    private String newestShot() {
+        JSONObject o = new JSONObject();
+        if (!photosAllowed()) return "{}";
+        String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED };
+        try (Cursor c = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols,
+                MediaStore.Images.Media.BUCKET_DISPLAY_NAME + " LIKE ?", new String[] { "%creenshot%" }, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            if (c != null && c.moveToFirst()) {
+                o.put("id", c.getLong(0));
+                o.put("t", c.getLong(1) * 1000L);
+            }
+        } catch (Exception e) {
+            // none
+        }
+        return o.toString();
+    }
+
+    private void deleteShot(long id) {
+        Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), Arrays.asList(uri));
+                startIntentSenderForResult(pi.getIntentSender(), REQ_SHOTDEL, null, 0, 0, 0);
+                return;
+            }
+            send(getContentResolver().delete(uri, null, null) > 0 ? "shotgone" : "shotkept");
+        } catch (SecurityException e) {
+            try {
+                if (Build.VERSION.SDK_INT >= 29 && e instanceof RecoverableSecurityException) {
+                    startIntentSenderForResult(((RecoverableSecurityException) e).getUserAction().getActionIntent().getIntentSender(), REQ_SHOTDEL, null, 0, 0, 0);
+                    return;
+                }
+            } catch (Exception e2) {
+                // fall through
+            }
+            send("shotkept");
+        } catch (Exception e) {
+            send("shotkept");
+        }
+    }
+
+    // ---- your week: screen time and pickups for the last seven days -------------------------------
+
+    private void buildWeek() {
+        weekBusy = true;
+        new Thread(() -> {
+            try {
+                UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+                long now = System.currentTimeMillis();
+                long start = startOfToday() - 6L * 86400000L;
+                UsageEvents ev = usm.queryEvents(start, now);
+                double[] mins = new double[7];
+                int[] unlocks = new int[7];
+                int[] wakes = new int[7];
+                Map<String, Long> open = new HashMap<>();
+                Map<String, Long> total = new HashMap<>();
+                UsageEvents.Event e = new UsageEvents.Event();
+                String self = getPackageName();
+                while (ev.hasNextEvent()) {
+                    ev.getNextEvent(e);
+                    int t = e.getEventType();
+                    long at = e.getTimeStamp();
+                    int day = (int) Math.max(0, Math.min(6, (at - start) / 86400000L));
+                    if (t == 18) { unlocks[day]++; continue; }       // unlocked
+                    if (t == 15) { wakes[day]++; continue; }         // screen came on
+                    String p = e.getPackageName();
+                    if (p == null || p.equals(self)) continue;
+                    String k = p + "/" + e.getClassName();
+                    if (t == 1) {
+                        open.put(k, at);
+                    } else if (t == 2 || t == 23) {
+                        Long since = open.remove(k);
+                        if (since == null) continue;
+                        long d = Math.min(at - since, 4L * 3600000L);
+                        total.merge(p, d, Long::sum);
+                        mins[(int) Math.max(0, Math.min(6, (since - start) / 86400000L))] += d / 60000.0;
+                    }
+                }
+                int sumUnlocks = 0;
+                for (int v : unlocks) sumUnlocks += v;
+                JSONArray days = new JSONArray();
+                for (int i = 0; i < 7; i++) {
+                    JSONObject d = new JSONObject();
+                    d.put("t", start + i * 86400000L + 43200000L);
+                    d.put("mins", Math.round(mins[i]));
+                    d.put("picks", sumUnlocks > 0 ? unlocks[i] : wakes[i]);
+                    days.put(d);
+                }
+                List<Map.Entry<String, Long>> top = new ArrayList<>(total.entrySet());
+                top.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+                JSONArray apps = new JSONArray();
+                for (int i = 0; i < top.size() && i < 8; i++) {
+                    long m = Math.round(top.get(i).getValue() / 60000.0);
+                    if (m < 1) break;
+                    apps.put(new JSONArray().put(top.get(i).getKey()).put(m));
+                }
+                JSONObject o = new JSONObject();
+                o.put("days", days);
+                o.put("apps", apps);
+                weekJson = o.toString();
+                weekAt = System.currentTimeMillis();
+                runOnUiThread(() -> send("week"));
+            } catch (Exception ex) {
+                // no usage records
+            } finally {
+                weekBusy = false;
+            }
+        }).start();
     }
 
     // ---- For now: which apps you open at each hour, from the last two weeks ----------------------
@@ -2406,6 +2538,71 @@ public class MainActivity extends Activity {
                 Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id));
                 start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             });
+        }
+
+        /** The newest screenshot: {id, t}, or {}. */
+        @JavascriptInterface
+        public String shot() {
+            return newestShot();
+        }
+
+        /** what: "share", "edit" or "delete" (Android asks before deleting). */
+        @JavascriptInterface
+        public void shotDo(String what, String id) {
+            if (id == null || !id.matches("[0-9]{1,19}") || !photosAllowed()) return;
+            final long n = Long.parseLong(id);
+            final Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, n);
+            runOnUiThread(() -> {
+                if ("delete".equals(what)) {
+                    deleteShot(n);
+                } else if ("edit".equals(what)) {
+                    Intent i = new Intent(Intent.ACTION_EDIT).setDataAndType(uri, "image/*")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    if (!tryStart(i)) start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } else if ("share".equals(what)) {
+                    Intent i = new Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    i.setClipData(ClipData.newRawUri("Screenshot", uri));
+                    start(Intent.createChooser(i, "Share screenshot").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } else {
+                    start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                }
+            });
+        }
+
+        /** Screen time and pickups for the last seven days, worked out in the background ("week" when ready). */
+        @JavascriptInterface
+        public String week() {
+            if (!hasUsage()) return "{}";
+            if (!weekBusy && System.currentTimeMillis() - weekAt > 30 * 60000L) buildWeek();
+            return weekJson;
+        }
+
+        /** Opens several apps at once (a secret word's apps); the last one ends up in front. json: [[package, class], ...] */
+        @JavascriptInterface
+        public boolean launchMany(String json) {
+            try {
+                JSONArray a = new JSONArray(json);
+                List<Intent> list = new ArrayList<>();
+                for (int k = 0; k < a.length() && k < 4; k++) {
+                    JSONArray one = a.getJSONArray(k);
+                    Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                    i.setComponent(new ComponentName(one.getString(0), one.getString(1)));
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                    if (getPackageManager().resolveActivity(i, 0) != null) list.add(i);
+                }
+                if (list.isEmpty()) return false;
+                runOnUiThread(() -> {
+                    try {
+                        startActivities(list.toArray(new Intent[0]));
+                    } catch (Exception e) {
+                        send("launchfail");
+                    }
+                });
+                return true;
+            } catch (Exception e) {
+                return false;
+            }
         }
 
         @JavascriptInterface

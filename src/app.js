@@ -72,6 +72,11 @@
     mail: 'M3 6h18v12H3z M3 7l9 6 9-6',
     squiggle: 'M3 15c2-6 5-6 6 0s4 6 6 0 4-6 6 0',
     dust: 'M4 18h16 M6 14l2-2 M11 13l1-3 M16 14l2-2 M8 9l1-2 M14 9l2-2',
+    bolt: 'M13 2L4 14h7l-1 8 9-12h-7z',
+    share: 'M12 15V3 M7 8l5-5 5 5 M5 12v8h14v-8',
+    chart: 'M4 20V10 M10 20V4 M16 20v-7 M21 20H3',
+    crop: 'M4 9V5h4 M16 5h4v4 M20 15v4h-4 M8 19H4v-4',
+    keyw: 'M14 7a4 4 0 1 1 0 8a4 4 0 1 1 0-8z M10.5 13.5L3 21 M6 18l2.5 2.5',
     palette: 'M12 3a9 9 0 1 0 0 18c1.2 0 2-1 2-2s-.6-1.6-.6-2.4c0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4c0-4.4-4-8-9-8z M7.5 11.5h.01 M10 7.5h.01 M14.5 7.5h.01 M17 11h.01'
   };
   const iconUrl = (a) => '/icon/' + encodeURIComponent(a.p) + '/' + encodeURIComponent(a.c || 'app') + '.png';
@@ -164,11 +169,13 @@
   function readOpens() {
     try { return JSON.parse(localStorage.getItem(LASTOPEN) || '{}') || {}; } catch (e) { return {}; }
   }
+  let inboxNow = [];    // every waiting notification, for the moons and for the pet's summary
   function loadAges() {
     ages = {};
-    if (!status.notif || !state.moons) return;
-    const d = ask('inbox', []);
-    (Array.isArray(d) ? d : []).forEach((g) => {
+    const d = status.notif ? ask('inbox', []) : [];
+    inboxNow = Array.isArray(d) ? d : [];
+    if (!state.moons) return;
+    inboxNow.forEach((g) => {
       if (!g || !g.p || !Array.isArray(g.items)) return;
       g.items.forEach((n) => { const t = Number(n && n.t) || 0; if (t && (!ages[g.p] || t < ages[g.p])) ages[g.p] = t; });
     });
@@ -189,6 +196,7 @@
     opensCache = readOpens();
     loadAges();
     memo = state.memory && status.photos ? ask('memory', {}) || {} : {};
+    weekData = status.usage && state.wrapped ? ask('week', {}) || {} : {};
     weatherNow = status.location ? ask('weather', {}) || {} : {};
     notifs = status.notif ? ask('notifs', {}) || {} : {};
     loadMedia();
@@ -199,7 +207,7 @@
   // ---- what is on screen -------------------------------------------------------------
   const ui = {
     group: state.group, folder: null, offset: 0, editing: false,
-    drawer: null, inbox: null, search: false, query: '', sheet: null, petals: null, preview: 0, pause: null, privOpen: false, cmds: []
+    drawer: null, inbox: null, search: false, query: '', sheet: null, petals: null, preview: 0, pause: null, privOpen: false, cmds: [], wrap: null
   };
   let inboxData = [];
   let inboxPending = false;
@@ -396,11 +404,13 @@
     if (!state.pet.on || ui.editing) { el.hidden = true; return; }
     const info = petInfo();
     const w = window.innerWidth;
-    const top = Math.max(300, geo.cy - geo.r3 - 84);
+    // It stands on the wheel, and steps down a little if a card on the shelf reaches that far.
+    const cards = ['media', 'shot', 'clip', 'wrapc'].reduce((m, id) => { const r = $(id).getBoundingClientRect(); return r.height ? Math.max(m, r.bottom) : m; }, 0);
+    const top = Math.max(300, geo.cy - geo.r3 - 84, Math.min(cards + 8, geo.cy - geo.r3 - 60));
     el.style.left = Math.min(w - 84, geo.cx - 34) + 'px';
     el.style.top = top + 'px';
     el.hidden = false;
-    el.className = 'pet m-' + info.mood + (media.playing ? ' groove' : '');
+    el.className = 'pip m-' + info.mood + (media.playing ? ' groove' : '') + (info.mood !== 'sleepy' && untold().length ? ' has' : '');
     el.setAttribute('aria-label', state.pet.name + ', your pet. Feeling ' + info.mood);
     const key = info.mood + info.stage + petHat();
     if (el.dataset.key !== key) {
@@ -424,11 +434,31 @@
     clearTimeout(petSayTimer);
     petSayTimer = setTimeout(() => { b.hidden = true; }, big ? 5200 : 3800);
   }
+  // What Pip hasn't told you about yet: notifications that came in since its last summary.
+  const TOLD = 'ticker.pettold';
+  function toldKeys() {
+    try { const a = JSON.parse(localStorage.getItem(TOLD) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function untold() {
+    const told = {};
+    toldKeys().forEach((k) => { told[k] = true; });
+    return inboxNow.filter((g) => g && g.p && g.p !== C.SELF && g.p !== 'com.android.systemui' && !isHidden(g.p) && Array.isArray(g.items))
+      .map((g) => ({ p: g.p, l: g.l, items: g.items.filter((n) => n && n.k && !told[n.k]) })).filter((g) => g.items.length);
+  }
   function tapPet() {
     const info = petInfo();
-    const lines = C.petLines(info.mood, info);
-    petSay(lines[petTaps % lines.length]);
-    petTaps++;
+    const news = info.mood === 'sleepy' ? { text: '', keys: [] } : C.digest(untold());
+    if (news.text) {
+      const all = [];
+      inboxNow.forEach((g) => (g && Array.isArray(g.items) ? g.items : []).forEach((n) => { if (n && n.k) all.push(n.k); }));
+      try { localStorage.setItem(TOLD, JSON.stringify(all.slice(-400))); } catch (e) { /* fine */ }
+      petSay(news.text, true);
+      $('pet').classList.remove('has');
+    } else {
+      const lines = C.petLines(info.mood, info);
+      petSay(lines[petTaps % lines.length]);
+      petTaps++;
+    }
     const el = $('pet');
     el.classList.remove('boing');
     void el.offsetWidth;
@@ -531,9 +561,202 @@
     const k = C.clipKind(call('clipText') || '');
     if (!k) return;
     clipCard = Object.assign({ at: st }, k);
-    renderClip(true);
+    renderShelf('clip');
     buzz('tick');
   }
+  // The shelf under the music card shows one card at a time: a new screenshot, then the clipboard, then your week.
+  function renderShelf(fresh) {
+    renderShot(fresh === 'shot');
+    const shotOn = !!$('shot').firstChild;
+    if (shotOn) $('clip').innerHTML = ''; else renderClip(fresh === 'clip');
+    renderWrapCard(shotOn || !!$('clip').firstChild);
+    renderPet();
+  }
+
+  // ---- screenshot shelf: a new screenshot waits on the home screen ----------------------------
+  const SHOTSEEN = 'ticker.shotseen';
+  const SHOT_FOR = 10 * 60000;
+  let shotCard = null;
+  function checkShot() {
+    if (!N || !state.shots || !status.photos) return;
+    const sh = ask('shot', {}) || {};
+    if (!sh.id || !sh.t) return;
+    let seen = 0;
+    try { seen = Number(localStorage.getItem(SHOTSEEN)) || 0; } catch (e) { seen = 0; }
+    if (sh.t <= seen) return;
+    try { localStorage.setItem(SHOTSEEN, String(sh.t)); } catch (e) { /* fine */ }
+    if (Date.now() - sh.t > SHOT_FOR) return;
+    shotCard = { id: String(sh.id), at: Number(sh.t) };
+    renderShelf('shot');
+    buzz('tick');
+  }
+  function renderShot(fresh) {
+    const el = $('shot');
+    if (!shotCard || !state.shots || ui.editing || Date.now() - shotCard.at > SHOT_FOR) { shotCard = null; el.innerHTML = ''; return; }
+    const go = (w, inner, cls, lab) => '<button type="button" class="cgo ' + (cls || '') + '" data-act="shot-go" data-w="' + w + '"' + (lab ? ' aria-label="' + lab + '"' : '') + '>' + inner + '</button>';
+    el.innerHTML = '<div class="ccard shotc' + (fresh ? ' drop' : '') + '" role="group" aria-label="New screenshot">' +
+      '<button type="button" class="sthumb" data-act="shot-go" data-w="view" aria-label="Open the screenshot"><img src="/memory/' + encodeURIComponent(shotCard.id) + '.jpg" alt="" onerror="this.remove()"></button>' +
+      '<span class="ctx"><small>SCREENSHOT</small><b>' + (Date.now() - shotCard.at < 90000 ? 'Just now' : esc(C.ago(shotCard.at, Date.now())) + ' ago') + '</b></span>' +
+      go('share', 'Share', 'solid') + go('edit', 'Edit') + go('delete', svg(I.trash, 16, 2), 'ico', 'Delete') +
+      '<button type="button" class="cx" data-act="shot-x" aria-label="Dismiss">' + svg(I.close, 14, 2.4) + '</button></div>';
+  }
+  function runShot(w) {
+    const c = shotCard;
+    if (!c) return;
+    if (w !== 'delete') { leftAt = Date.now(); shotCard = null; }
+    call('shotDo', w, c.id);
+    renderShelf();
+  }
+
+  // ---- your week, wrapped ---------------------------------------------------------------------
+  const WRAPSEEN = 'ticker.wrapseen';
+  let weekData = {};
+  function renderWrapCard(blocked) {
+    const el = $('wrapc');
+    const now = new Date();
+    const st = state.wrapped && now.getDay() === 0 && !blocked && !ui.editing ? C.weekStats(weekData, state.pet.goal) : null;
+    let seen = '';
+    try { seen = localStorage.getItem(WRAPSEEN) || ''; } catch (e) { seen = ''; }
+    if (!st || seen === now.toDateString()) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div class="ccard" role="group" aria-label="Your week"><span class="cico">' + svg(I.chart, 20, 2) + '</span>' +
+      '<span class="ctx"><small>YOUR WEEK</small><b>Your week is ready</b><span>' + esc(C.fmtMins(st.avg) + ' a day' + (st.picks ? ' · ' + st.picksAvg + ' pickups a day' : '')) + '</span></span>' +
+      '<button type="button" class="cgo solid" data-act="wrap-open">See it</button>' +
+      '<button type="button" class="cx" data-act="wrap-x" aria-label="Dismiss">' + svg(I.close, 14, 2.4) + '</button></div>';
+  }
+  function wrapSeen() {
+    try { localStorage.setItem(WRAPSEEN, new Date().toDateString()); } catch (e) { /* fine */ }
+  }
+  const dayName = (t, how) => new Date(t).toLocaleDateString('en-US', { weekday: how || 'long' });
+  function wrapPages(st) {
+    const bars = (key, fmt, mark) => {
+      const max = Math.max.apply(null, st.days.map((d) => d[key]).concat([1]));
+      return '<div class="wbars">' + st.days.map((d) => '<span class="wbar' + (mark && d.t === mark.t ? ' hi' : '') + '"><small>' + (d[key] ? esc(fmt(d[key])) : '') + '</small>' +
+        '<i style="height:' + Math.max(3, Math.round(d[key] / max * 100)) + '%"></i><b>' + esc(dayName(d.t, 'narrow')) + '</b></span>').join('') + '</div>';
+    };
+    const short = (m) => (m >= 60 ? (Math.round(m / 6) / 10) + 'h' : m + 'm');
+    const pages = [];
+    pages.push('<small class="wk">YOUR WEEK</small><b class="wbig">' + esc(C.fmtMins(st.total)) + '</b><span class="wsub">on your phone in the last 7 days.<br>About <em>' + esc(C.fmtMins(st.avg)) + '</em> a day.</span>' + bars('mins', short));
+    const apps = st.apps.map((x) => ({ a: byPkg[x.p], mins: x.mins })).filter((x) => x.a && !isHidden(x.a.p));
+    if (apps.length) {
+      const top = apps[0].mins;
+      pages.push('<small class="wk">TOP APPS</small><b class="wmid">' + esc(apps[0].a.l) + '</b><span class="wsub">got the most of your time.</span><div class="wapps">' +
+        apps.map((x, i) => '<div class="wapp">' + bub(x.a, x.a.l) + '<span class="stack"><span>' + (i + 1) + '. ' + esc(x.a.l) + '</span><span class="wline"><i style="width:' + Math.max(4, Math.round(x.mins / top * 100)) + '%"></i></span></span><em>' + esc(C.fmtMins(x.mins)) + '</em></div>').join('') + '</div>');
+    }
+    if (st.picks) {
+      pages.push('<small class="wk">PICKUPS</small><b class="wbig">' + st.picks.toLocaleString('en-US') + '</b><span class="wsub">times you unlocked your phone.<br>About <em>' + st.picksAvg + '</em> a day.</span>' + bars('picks', String));
+    }
+    pages.push('<small class="wk">BEST DAY</small><b class="wbig">' + esc(dayName(st.best.t)) + '</b><span class="wsub">Only <em>' + esc(C.fmtMins(st.best.mins)) + '</em> on the phone.' +
+      (st.worst.t !== st.best.t ? '<br>Longest: ' + esc(dayName(st.worst.t)) + ', ' + esc(C.fmtMins(st.worst.mins)) + '.' : '') + '</span>' + bars('mins', short, st.best));
+    const share = st.good / st.counted;
+    const mood = share >= 0.7 ? 'happy' : share >= 0.4 ? 'ok' : 'tired';
+    const goalText = state.pet.goal % 60 ? C.fmtMins(state.pet.goal) : (state.pet.goal / 60) + 'h';
+    pages.push('<small class="wk">' + esc(state.pet.name.toUpperCase()) + '’S WEEK</small><div class="wpet">' + petSvg(mood, C.petStage(state.pet.xp), 150, '') + '</div>' +
+      '<b class="wmid">' + st.good + ' of ' + st.counted + (st.counted === 1 ? ' day' : ' days') + '</b><span class="wsub">under your ' + esc(goalText) + ' goal.<br>' +
+      (mood === 'happy' ? esc(state.pet.name) + ' is glowing. Great week!' : mood === 'ok' ? esc(state.pet.name) + ' says: not bad. Next week, one more.' : esc(state.pet.name) + ' is worn out. Lighter week ahead?') + '</span>');
+    return pages;
+  }
+  function openWrapped() {
+    const st = C.weekStats(weekData, state.pet.goal);
+    if (!st) { toast(status.usage ? 'Still adding up your week. Try again in a moment' : 'Turn on App usage in settings first'); return; }
+    wrapSeen();
+    ui.wrap = { i: 0, pages: wrapPages(st) };
+    closeSheet();
+    $('wrapped').hidden = false;
+    renderWrapped();
+    renderShelf();
+    buzz('click');
+  }
+  function renderWrapped() {
+    const w = ui.wrap;
+    if (!w) return;
+    $('wrapped').innerHTML = '<div class="wprog">' + w.pages.map((_, k) => '<i class="' + (k < w.i ? 'done' : k === w.i ? 'on' : '') + '"></i>').join('') + '</div>' +
+      '<button type="button" class="wclose" data-act="wrap-close" aria-label="Close">' + svg(I.close, 20, 2.4) + '</button>' +
+      '<div class="wpage" key="' + w.i + '">' + w.pages[w.i] + '</div>' +
+      '<button type="button" class="wnav prev" data-act="wrap-prev" aria-label="Back"></button><button type="button" class="wnav next" data-act="wrap-next" aria-label="Next"></button>' +
+      '<span class="whint">' + (w.i === w.pages.length - 1 ? 'Tap to finish' : 'Tap to continue') + '</span>';
+  }
+  function closeWrapped() {
+    if (!ui.wrap) return;
+    ui.wrap = null;
+    $('wrapped').hidden = true;
+    $('wrapped').innerHTML = '';
+  }
+  function stepWrapped(d) {
+    const w = ui.wrap;
+    if (!w) return;
+    const n = w.i + d;
+    if (n < 0) return;
+    if (n >= w.pages.length) { closeWrapped(); return; }
+    w.i = n;
+    buzz('tick');
+    renderWrapped();
+  }
+
+  // ---- power surge: charging shows on the wheel -----------------------------------------------
+  function renderPower() {
+    const el = $('power');
+    const lv = Number(status.battery);
+    const known = lv >= 0 && lv <= 100;
+    $('home').classList.toggle('lowbat', !!(state.surge && known && !status.charging && lv <= 15));
+    if (!state.surge || !known || !status.charging || ui.editing) { el.innerHTML = ''; el.dataset.k = ''; return; }
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const k = lv + '|' + W + '|' + H;
+    if (el.dataset.k === k) return;
+    el.dataset.k = k;
+    const R = geo.r3 + 22;
+    const a0 = 184;
+    const a1 = 252;
+    const at = (deg, r) => { const t = deg * Math.PI / 180; return [Math.round((geo.cx + r * Math.cos(t)) * 10) / 10, Math.round((geo.cy + r * Math.sin(t)) * 10) / 10]; };
+    const arc = (to) => { const p = at(a0, R); const q = at(to, R); return 'M' + p[0] + ' ' + p[1] + ' A' + R + ' ' + R + ' 0 0 1 ' + q[0] + ' ' + q[1]; };
+    const end = a0 + (a1 - a0) * Math.max(0.03, lv / 100);
+    const lp = at(Math.min(end, a1 - 4), R + 22);
+    el.innerHTML = '<svg width="' + W + '" height="' + H + '"><path class="ptrack" d="' + arc(a1) + '"/><path class="pfill" d="' + arc(end) + '"/><path class="pflow" d="' + arc(end) + '"/></svg>' +
+      '<span class="plab" style="left:' + lp[0] + 'px;top:' + lp[1] + 'px">' + fill(I.bolt, 12) + lv + '%</span>';
+  }
+  function surge() {
+    if (!state.surge || document.hidden || ui.editing) return;
+    const fx = $('surgefx');
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    let h = '';
+    for (let i = 0; i < 18; i++) {
+      const x0 = W / 2 + (((i * 37) % 60) - 30);
+      h += '<i style="left:' + x0 + 'px;top:' + (H + 8) + 'px;--dx:' + Math.round(geo.cx - x0) + 'px;--dy:' + Math.round(geo.cy - H - 8) + 'px;--bend:' + ((i % 5) - 2) * 26 + 'px;animation-delay:' + (i * 0.055).toFixed(2) + 's"></i>';
+    }
+    fx.innerHTML = h;
+    fx.hidden = false;
+    $('home').classList.remove('charged');
+    void $('home').offsetWidth;
+    $('home').classList.add('charged');
+    buzz('click');
+    setTimeout(() => { fx.hidden = true; fx.innerHTML = ''; $('home').classList.remove('charged'); }, 2400);
+  }
+
+  // ---- secret words -----------------------------------------------------------------------------
+  function wordWhat(x) {
+    if (x.do === 'confetti') return 'Throw confetti';
+    if (x.do === 'lock') return 'Lock the phone';
+    if (x.do === 'torch') return 'Flashlight on or off';
+    const names = x.apps.map((a) => (byKey[C.key(a)] || byPkg[a.p] || {}).l).filter(Boolean);
+    return names.length ? 'Open ' + names.join(', ') : 'Open apps (not installed now)';
+  }
+  function runWord(x) {
+    closeSearch();
+    if (x.do === 'confetti') { confetti(); buzz('click'); return; }
+    if (x.do === 'lock') {
+      if (status.lock) { buzz('click'); call('lockScreen'); } else toast('Turn on Double-tap to lock in settings first');
+      return;
+    }
+    if (x.do === 'torch') { const on = call('torch'); buzz('click'); toast(on ? 'Flashlight on' : 'Flashlight off'); return; }
+    const list = x.apps.map((a) => byKey[C.key(a)] || byPkg[a.p]).filter(Boolean);
+    if (!list.length) { toast('Those apps aren’t installed anymore'); return; }
+    if (list.length === 1) { launch(list[0], null); return; }
+    list.forEach((a) => logLaunch(a.p));
+    leftAt = Date.now();
+    if (call('launchMany', JSON.stringify(list.map((a) => [a.p, a.c]))) === false) toast('Couldn’t open those apps');
+  }
+
   function renderClip(fresh) {
     const el = $('clip');
     if (!clipCard || !state.clip || ui.editing || Date.now() - clipCard.at > CLIP_FOR) { clipCard = null; el.innerHTML = ''; return; }
@@ -563,7 +786,7 @@
     else if (c.kind === 'place') call('openUri', 'geo:0,0?q=' + encodeURIComponent(c.q));
     else call('openUri', c.url);
     clipCard = null;
-    renderClip();
+    renderShelf();
   }
 
   // ---- living themes: rain and snow, the evening glow, holiday confetti ---------------------
@@ -963,6 +1186,7 @@
     if (wasColors && ui.preview) { ui.preview = 0; applyTheme(); }
   }
   function goHome() {
+    closeWrapped();
     closePetals();
     closeSheet();
     closeSearch();
@@ -975,7 +1199,8 @@
     renderAll();
   }
   function goBack() {
-    if (ui.pause) closePause(true);
+    if (ui.wrap) closeWrapped();
+    else if (ui.pause) closePause(true);
     else if (ui.petals) closePetals();
     else if (ui.sheet) closeSheet();
     else if (ui.search) closeSearch();
@@ -1012,12 +1237,13 @@
     applyTheme();
     renderClock();
     renderMedia();
-    renderClip();
+    renderShelf();
     renderTips();
     renderMemory();
     renderEditbar();
     renderWheel(false);
     renderPet();
+    renderPower();
     syncPulse();
     if (ui.drawer) renderDrawer();
     if (ui.search) renderResults();
@@ -1178,6 +1404,8 @@
   }
   // What a typed command turns into: rows with something to do. Empty when it isn't a command.
   function commandRows(q) {
+    const word = C.findWord(state.words, q);
+    if (word) return [{ run: 'word', word: word, icon: I.keyw, title: wordWhat(word), sub: 'Secret word' }];
     const c = C.command(q, new Date());
     if (!c) return [];
     if (c.kind === 'timer') return [{ run: 'timer', secs: c.secs, icon: I.timer, title: 'Set a timer for ' + c.text, sub: 'Runs in your Clock app', done: 'Timer set for ' + c.text }];
@@ -1192,6 +1420,7 @@
   }
   function runCommand(r) {
     if (!r) return;
+    if (r.run === 'word') { runWord(r.word); return; }
     remember(ui.query);
     if (r.run === 'askc') { call('askContacts'); return; }
     let ok = true;
@@ -1790,6 +2019,25 @@
         sw('s-apause', 'Mindful pause', state.pause.apps.indexOf(a.p) >= 0, 'A few breaths before it opens') +
         srow('s-ahide', '<span class="stack"><span>' + (hid ? 'Unhide' : 'Hide app') + '</span><span class="ssub">' + (hid ? 'Back in All apps and search' : 'Moves it to Private, behind your fingerprint') + '</span></span>', '', '<span class="sub">' + svg(hid ? I.eye : I.eyeoff, 18) + '</span>') +
         srow('s-info', 'App info') + srow('s-uninstall', 'Uninstall', 'danger');
+    } else if (s.type === 'words') {
+      h += '<h3 class="stitle">Secret words</h3><div class="ssub" style="padding:0 2px 12px">Type one in search and press Enter. Only you know them.</div>' +
+        state.words.map((x, i) => srow('s-wordedit', '<span class="stack"><span class="wordw">' + esc(x.w) + '</span><span class="ssub">' + esc(wordWhat(x)) + '</span></span>', '', '<span class="sub">' + svg(I.pencil, 16) + '</span>', ' data-i="' + i + '"')).join('') +
+        srow('s-wordnew', 'Add a word', '', '<span class="sub">' + svg(I.add, 18, 2) + '</span>');
+    } else if (s.type === 'word') {
+      const picked = s.apps.map((a) => byKey[C.key(a)] || byPkg[a.p]).filter(Boolean);
+      const has = {};
+      picked.forEach((a) => { has[C.key(a)] = true; });
+      const row = (a) => '<button type="button" class="srow" role="switch" aria-checked="' + !!has[C.key(a)] + '" data-act="s-wordapp" data-k="' + esc(C.key(a)) + '">' +
+        '<span class="pvrow">' + bub(a, a.l) + '<span>' + esc(a.l) + '</span></span><span class="tog' + (has[C.key(a)] ? ' on' : '') + '"><i></i></span></button>';
+      h += '<h3 class="stitle">' + (s.i >= 0 ? 'Edit word' : 'New secret word') + '</h3>' +
+        '<input id="wword" class="gq" type="text" maxlength="20" placeholder="Your word, like gm" value="' + esc(s.w) + '" autocomplete="off" autocapitalize="none" aria-label="Secret word">' +
+        (s.note ? '<div class="snote warn">' + esc(s.note) + '</div>' : '') +
+        '<div class="srow static"><span>It will</span><span class="seg" role="group" aria-label="What it does">' +
+          [['apps', 'Open apps'], ['confetti', 'Confetti'], ['lock', 'Lock'], ['torch', 'Light']].map((o) => '<button type="button" data-act="s-worddo" data-v="' + o[0] + '" aria-pressed="' + (s.do === o[0]) + '">' + o[1] + '</button>').join('') + '</span></div>' +
+        '<div class="bbtns" style="margin:12px 0 4px">' + (s.i >= 0 ? '<button type="button" class="bb" data-act="s-worddel">Delete</button>' : '<button type="button" class="bb" data-act="s-words">Back</button>') +
+          '<button type="button" class="bb solid" data-act="s-wordsave">Save</button></div>' +
+        (s.do === 'apps' ? (picked.length ? '<div class="slabel">OPENS (THE LAST ONE ENDS UP IN FRONT)</div>' + picked.map(row).join('') : '') +
+          '<div class="slabel">PICK UP TO 4 APPS</div>' + apps.filter((a) => !has[C.key(a)]).map(row).join('') : '');
     } else if (s.type === 'pet') {
       const P = state.pet;
       const info = petInfo();
@@ -1955,6 +2203,11 @@
           '<span class="sub">' + petSvg('happy', C.petStage(state.pet.xp), 30, '') + '</span>') +
         sw('s-pulse', 'Music pulse', !!(state.pulse && status.mic), status.mic ? 'The wheel pulses to whatever is playing' : 'Android calls this microphone access. Ticker only reads what the phone plays, never the mic') +
         sw('s-memory', 'On this day', !!(state.memory && status.photos), status.photos ? 'A photo from this date in an earlier year, behind the clock' : 'Needs access to your photos') +
+        srow('s-words', '<span class="stack"><span>Secret words</span><span class="ssub">' + (state.words.length ? esc(state.words.slice(0, 3).map((x) => x.w).join(', ')) + (state.words.length > 3 ? ' and ' + (state.words.length - 3) + ' more' : '') : 'Your own code words for search') + '</span></span>', '', '<span class="sub">' + svg(I.keyw, 18) + '</span>') +
+        srow('s-week', '<span class="stack"><span>Your week</span><span class="ssub">Top apps, pickups and your best day. Tap to see it now</span></span>', '', '<span class="sub">' + svg(I.chart, 18) + '</span>') +
+        sw('s-wrapped', 'Sunday recap', state.wrapped, 'A card on the home screen every Sunday') +
+        sw('s-shots', 'Screenshot shelf', !!(state.shots && status.photos), status.photos ? 'A new screenshot waits on the home screen with Share, Edit and Delete' : 'Needs access to your photos') +
+        sw('s-surge', 'Power surge', state.surge, 'Energy flows into the wheel when you plug in. The glow fades when the battery is low') +
         sw('s-moons', 'Notification moons', state.moons, 'New messages orbit their app, faster the longer they wait') +
         sw('s-clip', 'Clipboard magic', state.clip, 'Copy a tracking number, address, phone number or link and the home screen offers what’s next') +
         srow('s-hidden', '<span class="stack"><span>Hidden apps</span><span class="ssub">' + (state.hidden.length ? state.hidden.length + ' in Private · All apps › Private' : 'None. Hold an app › Edit › Hide app') + '</span></span>', '', '<span class="sub">' + svg(I.eyeoff, 18) + '</span>') +
@@ -1997,7 +2250,8 @@
         favs: state.favs, dock: state.dock, cats: state.cats, haptics: state.haptics, backup: { auto: state.backup.auto },
         edge: state.edge, group: state.group, theme: state.theme, tips: state.tips, replies: state.replies, icons: state.icons, lock: state.lock,
         names: state.names, glyph: state.glyph, hidden: state.hidden, pause: state.pause, living: state.living, depth: state.depth, nowEdge: true,
-        draw: state.draw, dust: state.dust, moons: state.moons, clip: state.clip, pet: state.pet, pulse: state.pulse, memory: state.memory
+        draw: state.draw, dust: state.dust, moons: state.moons, clip: state.clip, pet: state.pet, pulse: state.pulse, memory: state.memory,
+        words: state.words, shots: state.shots, surge: state.surge, wrapped: state.wrapped
       }
     });
   }
@@ -2126,6 +2380,56 @@
         break;
       }
       case 'pet': tapPet(); break;
+      case 'shot-go': buzz('click'); runShot(el.dataset.w); break;
+      case 'shot-x': shotCard = null; buzz('tick'); renderShelf(); break;
+      case 'wrap-open': openWrapped(); break;
+      case 'wrap-x': wrapSeen(); buzz('tick'); renderShelf(); break;
+      case 'wrap-close': closeWrapped(); break;
+      case 'wrap-next': stepWrapped(1); break;
+      case 'wrap-prev': stepWrapped(-1); break;
+      case 's-week': openWrapped(); break;
+      case 's-wrapped': state.wrapped = !state.wrapped; save(); buzz('tick'); loadLive(); renderShelf(); renderSheet(); break;
+      case 's-shots':
+        if (!status.photos) { state.shots = true; save(); call('askPerm', 'photos'); break; }
+        state.shots = !state.shots; save(); buzz('tick'); renderShelf(); renderSheet();
+        break;
+      case 's-surge': state.surge = !state.surge; save(); buzz('tick'); renderPower(); renderSheet(); break;
+      case 's-words': openSheet({ type: 'words' }); break;
+      case 's-wordnew': openSheet({ type: 'word', i: -1, w: '', do: 'apps', apps: [] }); break;
+      case 's-wordedit': {
+        const x = state.words[Number(el.dataset.i)];
+        if (x) openSheet({ type: 'word', i: Number(el.dataset.i), w: x.w, do: x.do, apps: x.apps.map((a) => ({ p: a.p, c: a.c })) });
+        break;
+      }
+      case 's-worddo': ui.sheet.do = el.dataset.v; ui.sheet.note = ''; buzz('tick'); renderSheet(); break;
+      case 's-wordapp': {
+        const sh = ui.sheet;
+        const a = byKey[el.dataset.k];
+        if (!a) break;
+        const keep = $('sheet').scrollTop;
+        const at = sh.apps.findIndex((x) => C.key(x) === C.key(a));
+        if (at >= 0) sh.apps.splice(at, 1);
+        else if (sh.apps.length < 4) sh.apps.push({ p: a.p, c: a.c });
+        else { toast('Four apps at most'); break; }
+        buzz('tick'); renderSheet(); $('sheet').scrollTop = keep;
+        break;
+      }
+      case 's-wordsave': {
+        const sh = ui.sheet;
+        const w = C.cleanWord(sh.w);
+        sh.note = '';
+        if (!w) sh.note = 'Use 2 to 20 letters or numbers.';
+        else if (state.words.some((x, k) => x.w === w && k !== sh.i)) sh.note = 'You already have that word.';
+        else if (sh.do === 'apps' && !sh.apps.length) sh.note = 'Pick at least one app.';
+        else if (sh.i < 0 && state.words.length >= 30) sh.note = 'Thirty words at most.';
+        if (sh.note) { buzz('tick'); renderSheet(); $('sheet').scrollTop = 0; break; }
+        const x = { w: w, do: sh.do, apps: sh.do === 'apps' ? sh.apps : [] };
+        if (sh.i >= 0) state.words[sh.i] = x; else state.words.push(x);
+        save(); buzz('click'); toast('Type “' + w + '” in search');
+        openSheet({ type: 'words' });
+        break;
+      }
+      case 's-worddel': state.words.splice(ui.sheet.i, 1); save(); buzz('click'); openSheet({ type: 'words' }); break;
       case 's-pet': openSheet({ type: 'pet' }); break;
       case 's-peton': state.pet.on = !state.pet.on; save(); buzz('tick'); renderPet(); renderSheet(); break;
       case 's-petgoal': state.pet.goal = Number(el.dataset.v) || 180; save(); buzz('click'); renderPet(); renderSheet(); break;
@@ -2141,7 +2445,7 @@
         break;
       case 'memopen': if (memo && memo.id) { leftAt = Date.now(); call('openMemory', String(memo.id)); } break;
       case 'clip-go': buzz('click'); runClip(el.dataset.w); break;
-      case 'clip-x': clipCard = null; buzz('tick'); renderClip(); break;
+      case 'clip-x': clipCard = null; buzz('tick'); renderShelf(); break;
       case 'res-cmd': runCommand(ui.cmds[Number(el.dataset.i) | 0]); break;
       case 'res-note': { remember(ui.query); const r = rectOf(el); leftAt = Date.now(); call('openNotif', k, r[0], r[1], r[2], r[3]); closeSearch(); break; }
       case 'res-contact': remember(ui.query); call('openContact', String(el.dataset.id), String(el.dataset.key)); closeSearch(); break;
@@ -2289,7 +2593,7 @@
       case 's-dhide': { const keep = $('sheet').scrollTop; setHidden(el.dataset.p, true); renderSheet(); $('sheet').scrollTop = keep; break; }
       case 's-dun': call('uninstall', el.dataset.p); break;
       case 's-moons': state.moons = !state.moons; save(); buzz('tick'); loadAges(); renderWheel(false); renderSheet(); break;
-      case 's-clip': state.clip = !state.clip; save(); buzz('tick'); if (!state.clip) { clipCard = null; renderClip(); } renderSheet(); break;
+      case 's-clip': state.clip = !state.clip; save(); buzz('tick'); if (!state.clip) { clipCard = null; renderShelf(); } renderSheet(); break;
       case 's-pausesecs': state.pause.secs = Number(el.dataset.v) || 5; save(); buzz('click'); renderSheet(); break;
       case 's-pauseapp': { const keep = $('sheet').scrollTop; togglePause(el.dataset.p); renderSheet(); $('sheet').scrollTop = keep; break; }
       case 's-pausesoc': {
@@ -2347,6 +2651,7 @@
     const noteEl = e.target.closest('.ntfg[data-swipe]');
     const cardEl = !noteEl && e.target.closest('.mcard');
     const holdEl = e.target.closest('[data-hold]');
+    if (e.target.closest('#wrapped')) { pt = null; return; }
     const padEl = e.target.closest('#inkpad');
     pt = { x0: x, y0: y, x: x, y: y, t0: Date.now(), moved: false, kind: 'screen', el: null, off0: ui.offset, path: [[x, y]] };
     if (padEl) {
@@ -2622,6 +2927,7 @@
     save(); buzz('click'); themeShown = ''; applyTheme(); renderSheet();
   });
   document.addEventListener('input', (e) => {
+    if (e.target.id === 'wword' && ui.sheet && ui.sheet.type === 'word') { ui.sheet.w = e.target.value; return; }
     if (e.target.id !== 'gq') return;
     const q = e.target.value.trim().toLowerCase();
     let any = false;
@@ -2666,8 +2972,13 @@
   window.T = {
     event: function (name) {
       if (name === 'apps') { loadApps(); renderAll(); }
-      else if (name === 'notifs') { loadMedia(); renderMedia(); loadAges(); afterNotifChange(); }
-      else if (name === 'focus') setTimeout(checkClip, 120);
+      else if (name === 'notifs') { loadMedia(); renderMedia(); loadAges(); afterNotifChange(); renderPet(); }
+      else if (name === 'focus') setTimeout(() => { checkShot(); checkClip(); }, 120);
+      else if (name === 'plugged') { status = ask('status', {}) || {}; renderPower(); surge(); }
+      else if (name === 'power') { status = ask('status', {}) || {}; renderPower(); }
+      else if (name === 'week') { weekData = status.usage && state.wrapped ? ask('week', {}) || {} : {}; renderShelf(); }
+      else if (name === 'shotgone') { shotCard = null; renderShelf(); toast('Screenshot deleted'); }
+      else if (name === 'shotkept') renderShelf();
       else if (name === 'pulsefail') { pulseOn = false; toast('This phone won’t share the music beat'); }
       else if (name === 'media') { loadMedia(); renderMedia(); }
       else if (name === 'resume') {
