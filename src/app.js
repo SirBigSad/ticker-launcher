@@ -577,9 +577,11 @@
   const SHOTSEEN = 'ticker.shotseen';
   const SHOT_FOR = 10 * 60000;
   let shotCard = null;
-  function checkShot() {
+  function checkShot(again) {
     if (!N || !state.shots || !status.photos) return;
     const sh = ask('shot', {}) || {};
+    // A screenshot can take a moment to be saved: look once more shortly.
+    if (!again) setTimeout(() => checkShot(true), 1800);
     if (!sh.id || !sh.t) return;
     let seen = 0;
     try { seen = Number(localStorage.getItem(SHOTSEEN)) || 0; } catch (e) { seen = 0; }
@@ -2206,7 +2208,7 @@
         srow('s-words', '<span class="stack"><span>Secret words</span><span class="ssub">' + (state.words.length ? esc(state.words.slice(0, 3).map((x) => x.w).join(', ')) + (state.words.length > 3 ? ' and ' + (state.words.length - 3) + ' more' : '') : 'Your own code words for search') + '</span></span>', '', '<span class="sub">' + svg(I.keyw, 18) + '</span>') +
         srow('s-week', '<span class="stack"><span>Your week</span><span class="ssub">Top apps, pickups and your best day. Tap to see it now</span></span>', '', '<span class="sub">' + svg(I.chart, 18) + '</span>') +
         sw('s-wrapped', 'Sunday recap', state.wrapped, 'A card on the home screen every Sunday') +
-        sw('s-shots', 'Screenshot shelf', !!(state.shots && status.photos), status.photos ? 'A new screenshot waits on the home screen with Share, Edit and Delete' : 'Needs access to your photos') +
+        sw('s-shots', 'Screenshot shelf', !!(state.shots && status.photos && !status.photosSome), status.photosSome ? 'Ticker can only see photos you picked. Tap, then choose Photos and videos › Allow all' : status.photos ? 'A new screenshot waits on the home screen with Share, Edit and Delete' : 'Needs access to your photos') +
         sw('s-surge', 'Power surge', state.surge, 'Energy flows into the wheel when you plug in. The glow fades when the battery is low') +
         sw('s-moons', 'Notification moons', state.moons, 'New messages orbit their app, faster the longer they wait') +
         sw('s-clip', 'Clipboard magic', state.clip, 'Copy a tracking number, address, phone number or link and the home screen offers what’s next') +
@@ -2391,7 +2393,8 @@
       case 's-wrapped': state.wrapped = !state.wrapped; save(); buzz('tick'); loadLive(); renderShelf(); renderSheet(); break;
       case 's-shots':
         if (!status.photos) { state.shots = true; save(); call('askPerm', 'photos'); break; }
-        state.shots = !state.shots; save(); buzz('tick'); renderShelf(); renderSheet();
+        if (status.photosSome) { state.shots = true; save(); leftAt = Date.now(); call('info', C.SELF); break; }
+        state.shots = !state.shots; save(); buzz('tick'); if (state.shots) checkShot(); renderShelf(); renderSheet();
         break;
       case 's-surge': state.surge = !state.surge; save(); buzz('tick'); renderPower(); renderSheet(); break;
       case 's-words': openSheet({ type: 'words' }); break;
@@ -2977,12 +2980,14 @@
       else if (name === 'plugged') { status = ask('status', {}) || {}; renderPower(); surge(); }
       else if (name === 'power') { status = ask('status', {}) || {}; renderPower(); }
       else if (name === 'week') { weekData = status.usage && state.wrapped ? ask('week', {}) || {} : {}; renderShelf(); }
+      else if (name === 'shot') checkShot();
       else if (name === 'shotgone') { shotCard = null; renderShelf(); toast('Screenshot deleted'); }
       else if (name === 'shotkept') renderShelf();
       else if (name === 'pulsefail') { pulseOn = false; toast('This phone won’t share the music beat'); }
       else if (name === 'media') { loadMedia(); renderMedia(); }
       else if (name === 'resume') {
         pulseOn = false;
+        setTimeout(() => checkShot(), 300);
         if (leftAt) {
           leftAt = 0;
           const h = $('home');
@@ -2993,7 +2998,7 @@
         refresh();
       }
       else if (name === 'launchfail') toast('Couldn’t open that app');
-      else if (name === 'perm') refresh();
+      else if (name === 'perm') { refresh(); checkShot(); }
       else if (name === 'home') { closePause(false); goHome(); }
       else if (name === 'hourly') { hourly = status.usage ? ask('hourly', {}) || {} : {}; renderWheel(false); }
       else if (name === 'weather') { weatherNow = ask('weather', {}) || {}; applyTheme(); }

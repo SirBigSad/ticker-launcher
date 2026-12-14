@@ -33,6 +33,7 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.database.ContentObserver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -122,6 +123,16 @@ public class MainActivity extends Activity {
     private static final int REQ_AUTH = 22;
     private static final int REQ_TREE = 23;
     private static final int REQ_SHOTDEL = 24;
+    private final Handler shotHandler = new Handler(Looper.getMainLooper());
+    private final Runnable shotPing = () -> send("shot");
+    /** A new picture was saved (a screenshot, maybe): tell the screen, once things settle. */
+    private final ContentObserver shotWatch = new ContentObserver(new Handler(Looper.getMainLooper())) {
+        @Override
+        public void onChange(boolean self) {
+            shotHandler.removeCallbacks(shotPing);
+            shotHandler.postDelayed(shotPing, 700);
+        }
+    };
     private static String weekJson = "{}";
     private static long weekAt = 0;
     private static volatile boolean weekBusy = false;
@@ -241,6 +252,14 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(power, pf, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(power, pf);
 
+        if (!isLock()) {
+            try {
+                getContentResolver().registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, shotWatch);
+            } catch (Exception e) {
+                // the shelf still checks when you come home
+            }
+        }
+
         NotifCounter.listeners.add(notifWatch);
         LockScreen.arm(this);
     }
@@ -323,6 +342,8 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         NotifCounter.listeners.remove(notifWatch);
         try {
+            getContentResolver().unregisterContentObserver(shotWatch);
+            shotHandler.removeCallbacks(shotPing);
             unregisterReceiver(packages);
             unregisterReceiver(power);
         } catch (Exception e) {
@@ -1057,8 +1078,15 @@ public class MainActivity extends Activity {
         JSONObject o = new JSONObject();
         if (!photosAllowed()) return "{}";
         String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED };
+        // Phones file screenshots differently: by folder name, by path, or only by file name.
+        String where = MediaStore.Images.Media.BUCKET_DISPLAY_NAME + " LIKE ? OR " + MediaStore.Images.Media.DISPLAY_NAME + " LIKE ?";
+        String[] args = { "%creenshot%", "%creenshot%" };
+        if (Build.VERSION.SDK_INT >= 29) {
+            where += " OR " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
+            args = new String[] { "%creenshot%", "%creenshot%", "%creenshot%" };
+        }
         try (Cursor c = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols,
-                MediaStore.Images.Media.BUCKET_DISPLAY_NAME + " LIKE ?", new String[] { "%creenshot%" }, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+                where, args, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
             if (c != null && c.moveToFirst()) {
                 o.put("id", c.getLong(0));
                 o.put("t", c.getLong(1) * 1000L);
@@ -1880,6 +1908,8 @@ public class MainActivity extends Activity {
                 o.put("lock", lockOn());
                 o.put("mic", granted(Manifest.permission.RECORD_AUDIO));
                 o.put("photos", photosAllowed());
+                // Android 14's "Select photos": Ticker sees only the ones you picked, so no new screenshots.
+                o.put("photosSome", photosAllowed() && !granted(Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE));
             } catch (Exception e) {
                 // leave the rest out
             }
