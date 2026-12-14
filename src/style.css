@@ -561,3 +561,14 @@ img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
 .wordw { font-family: var(--round); font-weight: 600; letter-spacing: .3px; }
 @media (prefers-reduced-motion: reduce) { .surgefx, .pflow { display: none; } #home.lowbat .hub, .pip.has::after { animation: none; } }
 .pip > .psvg { position: absolute; left: 0; top: 0; }
+
+/* ---- build 20: the screenshot shelf holds several ---- */
+.sstrip { flex: 1; min-width: 0; display: flex; gap: 7px; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; padding: 2px 1px; }
+.sstrip::-webkit-scrollbar { display: none; }
+.sstrip .sthumb { position: relative; opacity: .55; transition: opacity .15s, transform .15s; }
+.sstrip .sthumb.on { opacity: 1; border-color: var(--acc); box-shadow: 0 0 0 1.5px var(--acc), 0 0 10px var(--glow2); }
+.sstrip .sthumb i { position: absolute; right: 2px; bottom: 2px; width: 15px; height: 15px; border-radius: 50%; background: var(--acc); color: var(--on); display: none; align-items: center; justify-content: center; }
+.sstrip .sthumb.on i { display: flex; }
+.cgo:disabled { opacity: .35; }
+.cgo.ico b { font: 700 11px var(--round); margin-left: 2px; }
+.cgo.ico:has(b) { width: auto; padding: 0 9px; }

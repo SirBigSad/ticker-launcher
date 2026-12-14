@@ -1074,38 +1074,44 @@ public class MainActivity extends Activity {
 
     // ---- screenshot shelf: the newest screenshot, and share / edit / delete for it ----------------
 
-    private String newestShot() {
-        JSONObject o = new JSONObject();
-        if (!photosAllowed()) return "{}";
+    /** Screenshots saved after a time (milliseconds), newest first, eight at most: [{id, t}]. */
+    private String shotsSince(long since) {
+        JSONArray out = new JSONArray();
+        if (!photosAllowed()) return "[]";
         String[] cols = { MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_ADDED };
         // Phones file screenshots differently: by folder name, by path, or only by file name.
         String where = MediaStore.Images.Media.BUCKET_DISPLAY_NAME + " LIKE ? OR " + MediaStore.Images.Media.DISPLAY_NAME + " LIKE ?";
-        String[] args = { "%creenshot%", "%creenshot%" };
+        List<String> args = new ArrayList<>(Arrays.asList("%creenshot%", "%creenshot%"));
         if (Build.VERSION.SDK_INT >= 29) {
             where += " OR " + MediaStore.Images.Media.RELATIVE_PATH + " LIKE ?";
-            args = new String[] { "%creenshot%", "%creenshot%", "%creenshot%" };
+            args.add("%creenshot%");
         }
+        where = "(" + where + ") AND " + MediaStore.Images.Media.DATE_ADDED + " > ?";
+        args.add(String.valueOf(Math.max(0, since / 1000L)));
         try (Cursor c = getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cols,
-                where, args, MediaStore.Images.Media.DATE_ADDED + " DESC")) {
-            if (c != null && c.moveToFirst()) {
+                where, args.toArray(new String[0]), MediaStore.Images.Media.DATE_ADDED + " DESC")) {
+            while (c != null && c.moveToNext() && out.length() < 8) {
+                JSONObject o = new JSONObject();
                 o.put("id", c.getLong(0));
                 o.put("t", c.getLong(1) * 1000L);
+                out.put(o);
             }
         } catch (Exception e) {
             // none
         }
-        return o.toString();
+        return out.toString();
     }
 
-    private void deleteShot(long id) {
-        Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
+    private void deleteShots(List<Uri> uris) {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
-                PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), Arrays.asList(uri));
+                PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), uris);
                 startIntentSenderForResult(pi.getIntentSender(), REQ_SHOTDEL, null, 0, 0, 0);
                 return;
             }
-            send(getContentResolver().delete(uri, null, null) > 0 ? "shotgone" : "shotkept");
+            int gone = 0;
+            for (Uri u : uris) gone += getContentResolver().delete(u, null, null);
+            send(gone > 0 ? "shotgone" : "shotkept");
         } catch (SecurityException e) {
             try {
                 if (Build.VERSION.SDK_INT >= 29 && e instanceof RecoverableSecurityException) {
@@ -2570,32 +2576,43 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** The newest screenshot: {id, t}, or {}. */
+        /** Screenshots saved after a time: [{id, t}], newest first. */
         @JavascriptInterface
-        public String shot() {
-            return newestShot();
+        public String shots(String since) {
+            long t = 0;
+            try {
+                t = Long.parseLong(since);
+            } catch (Exception e) {
+                t = 0;
+            }
+            return shotsSince(t);
         }
 
-        /** what: "share", "edit" or "delete" (Android asks before deleting). */
+        /** what: "share", "edit", "view" or "delete" (Android asks before deleting). ids: "12,15,19". */
         @JavascriptInterface
-        public void shotDo(String what, String id) {
-            if (id == null || !id.matches("[0-9]{1,19}") || !photosAllowed()) return;
-            final long n = Long.parseLong(id);
-            final Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, n);
+        public void shotDo(String what, String ids) {
+            if (ids == null || !ids.matches("[0-9]{1,19}(,[0-9]{1,19}){0,7}") || !photosAllowed()) return;
+            final ArrayList<Uri> uris = new ArrayList<>();
+            for (String id : ids.split(",")) uris.add(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id)));
+            final Uri first = uris.get(0);
             runOnUiThread(() -> {
                 if ("delete".equals(what)) {
-                    deleteShot(n);
+                    deleteShots(uris);
                 } else if ("edit".equals(what)) {
-                    Intent i = new Intent(Intent.ACTION_EDIT).setDataAndType(uri, "image/*")
+                    Intent i = new Intent(Intent.ACTION_EDIT).setDataAndType(first, "image/*")
                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-                    if (!tryStart(i)) start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    if (!tryStart(i)) start(new Intent(Intent.ACTION_VIEW).setDataAndType(first, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 } else if ("share".equals(what)) {
-                    Intent i = new Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    i.setClipData(ClipData.newRawUri("Screenshot", uri));
-                    start(Intent.createChooser(i, "Share screenshot").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    Intent i;
+                    if (uris.size() == 1) i = new Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, first);
+                    else i = new Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+                    i.setType("image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    ClipData clip = ClipData.newRawUri("Screenshots", first);
+                    for (int k = 1; k < uris.size(); k++) clip.addItem(new ClipData.Item(uris.get(k)));
+                    i.setClipData(clip);
+                    start(Intent.createChooser(i, uris.size() == 1 ? "Share screenshot" : "Share screenshots").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 } else {
-                    start(new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                    start(new Intent(Intent.ACTION_VIEW).setDataAndType(first, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
                 }
             });
         }

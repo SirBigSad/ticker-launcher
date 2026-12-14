@@ -574,39 +574,84 @@
   }
 
   // ---- screenshot shelf: a new screenshot waits on the home screen ----------------------------
-  const SHOTSEEN = 'ticker.shotseen';
-  const SHOT_FOR = 10 * 60000;
-  let shotCard = null;
+  const SHOTSEEN = 'ticker.shotseen';   // screenshots older than this were dismissed
+  const SHOTDONE = 'ticker.shotdone';   // ones you already shared, edited or deleted
+  const SHOT_FOR = 30 * 60000;
+  let shotList = [];    // newest first: { id, at }
+  let shotSel = {};     // the ones picked for Share and Delete
+  let shotPending = [];
+  const shotDone = () => { try { const a = JSON.parse(localStorage.getItem(SHOTDONE) || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch (e) { return []; } };
+  function markShots(ids) {
+    try { localStorage.setItem(SHOTDONE, JSON.stringify(shotDone().concat(ids).slice(-60))); } catch (e) { /* fine */ }
+    shotList = shotList.filter((x) => ids.indexOf(x.id) < 0);
+    tidyShotSel();
+  }
+  function tidyShotSel() {
+    const keep = {};
+    shotList.forEach((x) => { if (shotSel[x.id]) keep[x.id] = true; });
+    if (shotList.length && !Object.keys(keep).length) keep[shotList[0].id] = true;
+    shotSel = keep;
+  }
+  const pickedShots = () => shotList.filter((x) => shotSel[x.id]).map((x) => x.id);
   function checkShot(again) {
-    if (!N || !state.shots || !status.photos) return;
-    const sh = ask('shot', {}) || {};
+    if (!N || !state.shots || !status.photos) { shotList = []; return; }
     // A screenshot can take a moment to be saved: look once more shortly.
     if (!again) setTimeout(() => checkShot(true), 1800);
-    if (!sh.id || !sh.t) return;
-    let seen = 0;
-    try { seen = Number(localStorage.getItem(SHOTSEEN)) || 0; } catch (e) { seen = 0; }
-    if (sh.t <= seen) return;
-    try { localStorage.setItem(SHOTSEEN, String(sh.t)); } catch (e) { /* fine */ }
-    if (Date.now() - sh.t > SHOT_FOR) return;
-    shotCard = { id: String(sh.id), at: Number(sh.t) };
-    renderShelf('shot');
-    buzz('tick');
+    let base = 0;
+    try { base = Number(localStorage.getItem(SHOTSEEN)) || 0; } catch (e) { base = 0; }
+    const since = Math.max(base, Date.now() - SHOT_FOR);
+    const got = ask('shots', [], String(since));
+    const done = shotDone();
+    const list = (Array.isArray(got) ? got : []).filter((x) => x && x.id && Number(x.t) > since && done.indexOf(String(x.id)) < 0)
+      .map((x) => ({ id: String(x.id), at: Number(x.t) })).slice(0, 8);
+    const had = shotList.map((x) => x.id);
+    if (list.map((x) => x.id).join() === had.join()) return;
+    const fresh = list.length > 0 && had.indexOf(list[0].id) < 0;
+    shotList = list;
+    if (fresh) shotSel = {};     // a new one: it becomes the picked one
+    tidyShotSel();
+    renderShelf(fresh ? 'shot' : '');
+    if (fresh) buzz('tick');
   }
   function renderShot(fresh) {
     const el = $('shot');
-    if (!shotCard || !state.shots || ui.editing || Date.now() - shotCard.at > SHOT_FOR) { shotCard = null; el.innerHTML = ''; return; }
-    const go = (w, inner, cls, lab) => '<button type="button" class="cgo ' + (cls || '') + '" data-act="shot-go" data-w="' + w + '"' + (lab ? ' aria-label="' + lab + '"' : '') + '>' + inner + '</button>';
-    el.innerHTML = '<div class="ccard shotc' + (fresh ? ' drop' : '') + '" role="group" aria-label="New screenshot">' +
-      '<button type="button" class="sthumb" data-act="shot-go" data-w="view" aria-label="Open the screenshot"><img src="/memory/' + encodeURIComponent(shotCard.id) + '.jpg" alt="" onerror="this.remove()"></button>' +
-      '<span class="ctx"><small>SCREENSHOT</small><b>' + (Date.now() - shotCard.at < 90000 ? 'Just now' : esc(C.ago(shotCard.at, Date.now())) + ' ago') + '</b></span>' +
-      go('share', 'Share', 'solid') + go('edit', 'Edit') + go('delete', svg(I.trash, 16, 2), 'ico', 'Delete') +
-      '<button type="button" class="cx" data-act="shot-x" aria-label="Dismiss">' + svg(I.close, 14, 2.4) + '</button></div>';
+    shotList = state.shots && !ui.editing ? shotList.filter((x) => Date.now() - x.at <= SHOT_FOR) : [];
+    if (!shotList.length) { el.innerHTML = ''; return; }
+    tidyShotSel();
+    const n = shotList.length;
+    const picked = pickedShots().length;
+    const keepScroll = el.querySelector('.sstrip') ? el.querySelector('.sstrip').scrollLeft : 0;
+    const go = (w, inner, cls, lab, off) => '<button type="button" class="cgo ' + (cls || '') + '" data-act="shot-go" data-w="' + w + '"' + (lab ? ' aria-label="' + lab + '"' : '') + (off ? ' disabled' : '') + '>' + inner + '</button>';
+    const thumb = (x, multi) => '<button type="button" class="sthumb' + (multi && shotSel[x.id] ? ' on' : '') + '" data-act="' + (multi ? 'shot-pick' : 'shot-go') + '" data-w="view" data-id="' + x.id + '"' +
+      (multi ? ' aria-pressed="' + !!shotSel[x.id] + '"' : '') + ' aria-label="Screenshot, ' + esc(C.ago(x.at, Date.now())) + ' ago"><img src="/memory/' + encodeURIComponent(x.id) + '.jpg" alt="" onerror="this.remove()">' +
+      (multi ? '<i>' + svg(I.check, 10, 3.4) + '</i>' : '') + '</button>';
+    const first = shotList[0];
+    el.innerHTML = '<div class="ccard shotc' + (fresh ? ' drop' : '') + '" role="group" aria-label="' + (n === 1 ? 'New screenshot' : n + ' new screenshots') + '">' +
+      (n === 1 ? thumb(first, false) + '<span class="ctx"><small>SCREENSHOT</small><b>' + (Date.now() - first.at < 90000 ? 'Just now' : esc(C.ago(first.at, Date.now())) + ' ago') + '</b></span>'
+        : '<span class="sstrip" role="group" aria-label="' + n + ' screenshots. Tap to pick">' + shotList.map((x) => thumb(x, true)).join('') + '</span>') +
+      go('share', picked > 1 ? 'Share ' + picked : 'Share', 'solid') + go('edit', 'Edit', '', '', picked !== 1) +
+      go('delete', svg(I.trash, 16, 2) + (picked > 1 ? '<b>' + picked + '</b>' : ''), 'ico', picked > 1 ? 'Delete ' + picked : 'Delete') +
+      '<button type="button" class="cx" data-act="shot-x" aria-label="Clear the shelf">' + svg(I.close, 14, 2.4) + '</button></div>';
+    const strip = el.querySelector('.sstrip');
+    if (strip) strip.scrollLeft = fresh ? 0 : keepScroll;
   }
-  function runShot(w) {
-    const c = shotCard;
-    if (!c) return;
-    if (w !== 'delete') { leftAt = Date.now(); shotCard = null; }
-    call('shotDo', w, c.id);
+  function runShot(w, id) {
+    if (w === 'view') { if (id) { leftAt = Date.now(); call('shotDo', 'view', id); } return; }
+    const ids = pickedShots();
+    if (!ids.length) return;
+    if (w === 'delete') { shotPending = ids; call('shotDo', 'delete', ids.join(',')); return; }
+    leftAt = Date.now();
+    call('shotDo', w, w === 'edit' ? ids[0] : ids.join(','));
+    markShots(w === 'edit' ? [ids[0]] : ids);
+    renderShelf();
+  }
+  function pickShot(id) {
+    const picked = pickedShots();
+    if (shotSel[id]) {
+      if (picked.length === 1) { runShot('view', id); return; }   // the only one picked: tap opens it
+      delete shotSel[id];
+    } else shotSel[id] = true;
+    buzz('tick');
     renderShelf();
   }
 
@@ -2382,8 +2427,12 @@
         break;
       }
       case 'pet': tapPet(); break;
-      case 'shot-go': buzz('click'); runShot(el.dataset.w); break;
-      case 'shot-x': shotCard = null; buzz('tick'); renderShelf(); break;
+      case 'shot-go': if (!el.disabled) { buzz('click'); runShot(el.dataset.w, el.dataset.id); } break;
+      case 'shot-pick': pickShot(el.dataset.id); break;
+      case 'shot-x':
+        try { localStorage.setItem(SHOTSEEN, String(Date.now())); } catch (e) { /* fine */ }
+        shotList = []; buzz('tick'); renderShelf();
+        break;
       case 'wrap-open': openWrapped(); break;
       case 'wrap-x': wrapSeen(); buzz('tick'); renderShelf(); break;
       case 'wrap-close': closeWrapped(); break;
@@ -2654,7 +2703,7 @@
     const noteEl = e.target.closest('.ntfg[data-swipe]');
     const cardEl = !noteEl && e.target.closest('.mcard');
     const holdEl = e.target.closest('[data-hold]');
-    if (e.target.closest('#wrapped')) { pt = null; return; }
+    if (e.target.closest('#wrapped, .sstrip')) { pt = null; return; }
     const padEl = e.target.closest('#inkpad');
     pt = { x0: x, y0: y, x: x, y: y, t0: Date.now(), moved: false, kind: 'screen', el: null, off0: ui.offset, path: [[x, y]] };
     if (padEl) {
@@ -2981,7 +3030,7 @@
       else if (name === 'power') { status = ask('status', {}) || {}; renderPower(); }
       else if (name === 'week') { weekData = status.usage && state.wrapped ? ask('week', {}) || {} : {}; renderShelf(); }
       else if (name === 'shot') checkShot();
-      else if (name === 'shotgone') { shotCard = null; renderShelf(); toast('Screenshot deleted'); }
+      else if (name === 'shotgone') { const n = shotPending.length; markShots(shotPending); shotPending = []; renderShelf(); toast(n > 1 ? n + ' screenshots deleted' : 'Screenshot deleted'); }
       else if (name === 'shotkept') renderShelf();
       else if (name === 'pulsefail') { pulseOn = false; toast('This phone won’t share the music beat'); }
       else if (name === 'media') { loadMedia(); renderMedia(); }

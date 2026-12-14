@@ -63,7 +63,9 @@ Settings › Apps › Ticker › ⋮ › **Allow restricted settings**, then try
 - **Pip reads your notifications:** a white dot on your pet means there's news. Tap it for one line on what you
   missed ("3 from Mom, a package shipped, the other 2 can wait"). It only tells you about each notification once.
 - **Screenshot shelf:** take a screenshot, go home, and it's waiting on a card with **Share**, **Edit** and **Delete**
-  (Android asks before deleting). Needs photo access. Gear › Screenshot shelf.
+  (Android asks before deleting). Take more and they line up on the shelf, newest first (up to 8, for 30 minutes).
+  Tap the ones you want, then **Share** or **Delete** does them all at once; **Edit** works with one picked.
+  Tapping the only picked one opens it. **✕** clears the shelf. Needs photo access. Gear › Screenshot shelf.
 - **Your week:** every Sunday a card opens a recap you tap through: total screen time, top apps, pickups, your best
   day, and how many days stayed under your goal. Gear › **Your week** shows it any time. Needs App usage.
 - **Power surge:** plug in and sparks fly into the wheel; while charging, an arc around the wheel shows the battery.
