@@ -77,6 +77,7 @@ public class NotifCounter extends NotificationListenerService {
                     Notification n = s.getNotification();
                     if (n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) continue;
                     if (isMedia(s)) continue;                         // what's playing: the music card shows it
+                    if (isFiller(s)) continue;                        // "1 more notification" and other empty system markers
                     m.merge(s.getPackageName(), 1, Integer::sum);
                     lists.computeIfAbsent(s.getPackageName(), k -> new ArrayList<>()).add(s);
                 }
@@ -131,6 +132,24 @@ public class NotifCounter extends NotificationListenerService {
             return ch.contains("media") || title.contains("media") || title.contains("ongoingactivity");
         }
         return false;
+    }
+
+    /**
+     * Not a real notification: the phone's own "1 more notification" marker (Samsung posts it from System UI),
+     * or a System UI entry with nothing to read and nothing to open.
+     */
+    static boolean isFiller(StatusBarNotification s) {
+        Notification n = s.getNotification();
+        if (n == null) return true;
+        Bundle x = n.extras;
+        CharSequence t = x == null ? null : x.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence b = x == null ? null : x.getCharSequence(Notification.EXTRA_TEXT);
+        String title = t == null ? "" : t.toString().trim();
+        String text = b == null ? "" : b.toString().trim();
+        if (title.matches("(?i)\\+?\\d+ more notifications?") || text.matches("(?i)\\+?\\d+ more notifications?")) return true;
+        String p = s.getPackageName();
+        boolean system = "com.android.systemui".equals(p) || "android".equals(p);
+        return system && text.isEmpty() && n.contentIntent == null;
     }
 
     private static void changed() {
