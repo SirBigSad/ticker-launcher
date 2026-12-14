@@ -26,6 +26,8 @@ public class NotifCounter extends NotificationListenerService {
     static volatile Map<String, Integer> counts = Collections.emptyMap();
     static volatile Map<String, List<StatusBarNotification>> byPkg = Collections.emptyMap();
     static volatile boolean connected = false;
+    /** A call is ringing or going on (the phone app or a calling app shows one): the package, or "". */
+    static volatile String callPkg = "";
     /** Ongoing notifications worth a live card on the lock screen: deliveries, rides, timers, navigation, progress. */
     static volatile List<StatusBarNotification> live = Collections.emptyList();
     private static final Set<String> LIVE_APPS = new HashSet<>(Arrays.asList(
@@ -47,6 +49,7 @@ public class NotifCounter extends NotificationListenerService {
     public void onListenerDisconnected() {
         instance = null;
         connected = false;
+        callPkg = "";
         counts = Collections.emptyMap();
         byPkg = Collections.emptyMap();
         changed();
@@ -66,10 +69,13 @@ public class NotifCounter extends NotificationListenerService {
         Map<String, Integer> m = new HashMap<>();
         Map<String, List<StatusBarNotification>> lists = new HashMap<>();
         List<StatusBarNotification> lv = new ArrayList<>();
+        String call = "";
         try {
             StatusBarNotification[] all = getActiveNotifications();
             if (all != null) {
                 for (StatusBarNotification s : all) {
+                    Notification cn = s.getNotification();
+                    if (cn != null && Notification.CATEGORY_CALL.equals(cn.category)) call = s.getPackageName();
                     if (s.isOngoing()) {                              // music players, downloads, etc.
                         if (isLive(s)) lv.add(s);
                         continue;
@@ -89,6 +95,7 @@ public class NotifCounter extends NotificationListenerService {
             l.sort((a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
         }
         lv.sort((a, b) -> Long.compare(b.getPostTime(), a.getPostTime()));
+        callPkg = call;
         counts = m;
         byPkg = lists;
         live = lv;

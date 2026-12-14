@@ -2194,7 +2194,9 @@
         '<div class="slabel">ONE-TIME SETUP</div>' +
         setup('s-lkoverlay', 'Show over the lock screen', 'Turn on “Display over other apps” for Ticker', need.overlay) +
         setup('s-lkawake', 'Keep Ticker awake', 'So the battery saver doesn’t stop it', need.awake) +
-        srow('s-lktry', '<span class="stack"><span>Try it now</span><span class="ssub">Swipe up to come back</span></span>', '', '<span class="sub">' + svg(I.up, 18, 2.2) + '</span>');
+        srow('s-lktry', '<span class="stack"><span>Try it now</span><span class="ssub">Swipe up to come back</span></span>', '', '<span class="sub">' + svg(I.up, 18, 2.2) + '</span>') +
+        (L.on && need.last ? '<div class="srow static col"><span class="stack"><span>Last time</span><span class="ssub">' + esc(need.last) +
+          (need.lastAt ? ' · ' + esc(C.ago(need.lastAt, Date.now())) + ' ago' : '') + '</span></span></div>' : '');
     } else if (s.type === 'lockpriv') {
       const P = state.lock.priv;
       const seen = {};

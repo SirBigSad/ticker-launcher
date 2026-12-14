@@ -32,6 +32,18 @@ public class LockActivity extends MainActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        LockScreen.resumed = true;
+    }
+
+    @Override
+    protected void onPause() {
+        LockScreen.resumed = false;
+        super.onPause();
+    }
+
+    @Override
     protected String page() {
         return "lock.html";
     }

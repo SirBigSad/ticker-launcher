@@ -2180,6 +2180,9 @@ public class MainActivity extends Activity {
                 PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
                 o.put("awake", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
                 o.put("on", LockScreen.enabled(MainActivity.this));
+                SharedPreferences sp = getSharedPreferences("ticker", MODE_PRIVATE);
+                o.put("last", sp.getString("lockLast", ""));
+                o.put("lastAt", sp.getLong("lockLastAt", 0));
             } catch (Exception e) {
                 // report what we have
             }

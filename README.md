@@ -163,6 +163,11 @@ notifications only show the app name and count until you unlock, with a one-tap 
 and the music card on or off. **Try it now** shows it right away. It never covers a phone call. Android doesn't let apps
 replace the PIN pad or the Always On Display, so those stay Samsung's.
 
+**If it doesn't show:** Lock screen settings › **Last time** says what happened the last time the screen turned off
+(it showed, it was skipped for a call, Android refused, or another app such as Android Auto was in front and Ticker
+brought it back when the screen turned on). It only steps aside for a real call: a phone call, ringing, or a calling
+app that shows a call notification.
+
 ## Backups
 
 Gear › Backup. **Back up now** saves your wheel, folders, dock, groups, colors, icons, app names, hidden and paused apps,
